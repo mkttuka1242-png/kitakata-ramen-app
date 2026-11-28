@@ -56,12 +56,12 @@
       const marker = L.marker([pos.lat, pos.lng]);
       const content = document.createElement('div');
       const name = document.createElement('strong'); name.textContent = shop.name;
-      const area = document.createElement('p'); area.textContent = shop.area;
+      const location = document.createElement('p'); location.textContent = shop.address ?? shop.area;
       const closureStatus = document.createElement('p'); closureStatus.hidden = true;
       const link = document.createElement('a');
-      link.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.name + ' 福島県喜多方市')}`;
+      link.href = getShopMapUrl(shop);
       link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Googleマップで確認';
-      content.append(name, area, closureStatus, link);
+      content.append(name, location, closureStatus, link);
       marker.bindPopup(content); markers.set(shop.id, { marker, closureStatus });
     });
   }

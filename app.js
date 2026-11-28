@@ -136,10 +136,13 @@ function refreshHours() {
     holidaysKnownFor(new Date()) ? "営業時間の判定には祝日も考慮しています。" : "今年の祝日情報を確認できないため、判定できません。";
   const now = new Date();
   const weekend = now.getDay() === 0 || now.getDay() === 6 || holidayDates.includes(dateKey(now));
-  shopCards.forEach(({ shop, status, hours, closure }) => {
+  shopCards.forEach(({ shop, status, hours, regularClosure, closure }) => {
     const info = shopHoursStatus(shop, now);
     status.textContent = info.label;
     status.dataset.state = info.status;
+    const relocating = info.closure?.type === "relocation";
+    hours.parentElement.hidden = relocating;
+    regularClosure.parentElement.hidden = relocating;
     const registeredHours = hoursForDate(shop, now, weekend);
     hours.textContent = registeredHours
       ? registeredHours.split(",").map(range => range.replace("-", "～")).join(" / ")
@@ -192,6 +195,16 @@ function appendShopDetail(details, label, text = "") {
   return value;
 }
 
+function getShopMapUrl(shop) {
+  let query = `${shop.name} 福島県喜多方市`;
+  if (shop.address) {
+    const pos = window.shopLocations?.[shop.id];
+    if (!Number.isFinite(pos?.lat) || !Number.isFinite(pos?.lng)) return null;
+    query = `${pos.lat},${pos.lng}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
 function renderVisitState({ card, visitButton, visitIcon, visitLabel }, isVisited) {
   card.classList.toggle("visited", isVisited);
   visitButton.setAttribute("aria-pressed", String(isVisited));
@@ -216,8 +229,9 @@ const shopCards = shopData.map(shop => {
   const details = document.createElement("dl");
   details.className = "shop-details";
   appendShopDetail(details, "地域", shop.area);
+  if (shop.address) appendShopDetail(details, "住所", shop.address);
   const hours = appendShopDetail(details, "営業時間");
-  appendShopDetail(details, "定休日", regularClosureText(shop));
+  const regularClosure = appendShopDetail(details, "定休日", regularClosureText(shop));
   const closure = appendShopDetail(details, "休業期間");
 
   const actions = document.createElement("div");
@@ -227,10 +241,12 @@ const shopCards = shopData.map(shop => {
   mapButton.className = "map-button";
   mapButton.textContent = "地図を見る";
   mapButton.setAttribute("aria-label", `地図を見る：${shop.name}`);
-  const mapQuery = encodeURIComponent(`${shop.name} 福島県喜多方市`);
+  const mapUrl = getShopMapUrl(shop);
+  mapButton.disabled = !mapUrl;
   mapButton.addEventListener("click", () => {
+    if (!mapUrl) return;
     trackUsage('map_click');
-    window.open(`https://www.google.com/maps/search/?api=1&query=${mapQuery}`, "_blank");
+    window.open(mapUrl, "_blank");
   });
 
   const visitButton = document.createElement("button");
@@ -242,7 +258,7 @@ const shopCards = shopData.map(shop => {
   visitIcon.setAttribute("aria-hidden", "true");
   const visitLabel = document.createElement("span");
   visitButton.append(visitIcon, visitLabel);
-  const shopCard = { shop, card, status, hours, closure, visitButton, visitIcon, visitLabel };
+  const shopCard = { shop, card, status, hours, regularClosure, closure, visitButton, visitIcon, visitLabel };
   renderVisitState(shopCard, visited.includes(shop.id));
   visitButton.addEventListener("click", () => toggleVisited(shopCard));
 
