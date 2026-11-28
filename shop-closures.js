@@ -1,6 +1,15 @@
-// 休業区分は temporary（臨時）、winter（冬期）、long-term（長期）。
+// 休業区分は temporary（臨時）、winter（冬期）、long-term（長期）、relocation（移転準備）。
 // 開始日と終了日を含む。終了日が null のときは再開確認まで継続する。
 const shopClosures = {
+  55: [
+    {
+      type: "relocation",
+      label: "移転準備中、営業再開日未定",
+      startDate: "2026-11-29",
+      endDate: null,
+      sourceUrl: "https://www.instagram.com/hasegawa_syouten_kitakata/",
+    },
+  ],
   77: [
     {
       type: "temporary",

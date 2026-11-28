@@ -13,7 +13,7 @@ function equal(actual, expected, message) {
   checks++;
 }
 
-function loadMap(app) {
+function loadMap(app, shopName = 'めん処 縁') {
   const pins = [];
   const visible = new Set();
   const layer = { addTo: () => layer, clearLayers: () => visible.clear() };
@@ -38,7 +38,7 @@ function loadMap(app) {
   }
   app.get('view-map').click();
   app.runTimers();
-  const pin = pins.find(entry => entry.content.children[0].textContent === 'めん処 縁');
+  const pin = pins.find(entry => entry.content.children[0].textContent === shopName);
   assert.ok(pin);
   return { pin, visible, status: pin.content.children[2] };
 }
@@ -130,7 +130,7 @@ function panelText(node) {
 
   const rouletteButton = app.get('start-roulette');
   const panel = app.get('diagnosis-panel');
-  run('Math.random = () => 76.5 / 95;');
+  run('const enCandidates = getRouletteCandidates(new Date("2026-11-29T14:59:59.999Z")); const enDraw = (enCandidates.findIndex(shop => shop.id === 77) + 0.5) / enCandidates.length; Math.random = () => enDraw;');
   rouletteButton.click();
   let spin;
   while ((spin = app.takeNextTimer())) {
@@ -164,5 +164,50 @@ function panelText(node) {
   equal(app.get('shops').children.length, 95, 'all cards retained');
   equal(card.classes.has('visited'), true, 'visit state remains visible');
   equal(app.storage.get(visitedKey), saved, 'storage value is unchanged');
-  console.log('PASS ' + checks + ' closure checks (Node VM + DOM/Leaflet stubs)');
+  const relocation = await boot({ stored: '[55,92]', now: '2026-11-28T14:59:59.999Z', timers: true });
+  const relocatedName = '長谷川商店';
+  const relocationLabel = '移転準備中、営業再開日未定';
+  const address = '福島県喜多方市字町田8257-5';
+  const mapQuery = '37.6455887,139.8684592';
+  const relocatedCard = relocation.shopCard(54);
+  const row = label => relocatedCard.querySelector('.shop-details').children
+    .find(detail => detail.children[0].textContent === label);
+  equal(relocatedCard.dataset.shopId, '55', 'relocated shop keeps ID 55');
+  equal(relocatedCard.querySelector('.shop-name').textContent, relocatedName, 'official shop name');
+  equal(row('住所').children[1].textContent, address, 'new address on card');
+  equal(relocation.run('getShopClosure(55)'), null, 'closure starts after the final business day in Japan');
+  const relocatedMap = loadMap(relocation, relocatedName);
+  equal(relocatedMap.pin.coordinates.join(','), mapQuery, 'pin uses verified coordinates');
+  equal(relocatedMap.pin.content.children[1].textContent, address, 'new address on pin');
+  const popupUrl = new URL(relocatedMap.pin.content.children[3].href);
+  equal(popupUrl.searchParams.get('query'), mapQuery, 'popup uses coordinates');
+  equal(popupUrl.searchParams.has('query_place_id'), false, 'popup does not resolve stale place ID');
+  relocatedCard.querySelector('.map-button').click();
+  equal(relocation.sandbox.opened[0][0], popupUrl.href, 'card and popup open the same link');
+  equal(relocation.run('delete window.shopLocations[55]; getShopMapUrl(shopData[54])'), null, 'missing coordinates never fall back to name search');
+  equal(relocation.get('count').textContent, '訪問済み 2 / 95 店', 'previous visit remains counted');
+  equal(relocation.get('shops').children.length, 95, 'relocated shop keeps the listing count');
+  equal(relocatedMap.pin.opacity, 1, 'prior visit carries over to new pin');
+  equal(relocation.storage.get(visitedKey), '[55,92]', 'previous visits need no migration');
+
+  for (const instant of ['2026-11-28T15:00:00.000Z', '2027-05-15T03:00:00.000Z']) {
+    relocation.setNow(instant);
+    relocation.run('refreshHours()');
+    equal(relocatedCard.querySelector('.open-status').textContent, relocationLabel, 'relocation notice on card');
+    equal(relocatedMap.status.textContent, relocationLabel, 'relocation notice on pin');
+    equal(row('営業時間').hidden, true, 'hours hidden during relocation');
+    equal(row('定休日').hidden, true, 'regular holidays hidden during relocation');
+    equal(relocation.run('getRouletteCandidates().some(shop => shop.id === 55)'), false, 'excluded from roulette');
+    for (const timing of ['now', 'tomorrow-lunch', 'later']) {
+      relocation.run(`visitTiming = "${timing}"`);
+      equal(relocation.run('getDiagnosisCandidates().some(shop => shop.id === 55)'), false, `excluded from ${timing} diagnosis`);
+    }
+    relocation.get('filter-open').click();
+    equal(relocatedCard.hidden, true, 'open filter hides the relocating shop');
+    equal(relocatedMap.visible.has(relocatedMap.pin), false, 'open filter hides the relocated pin');
+    relocation.get('filter-open').click();
+    equal(relocatedCard.hidden, false, 'all shops filter restores the relocated shop');
+    equal(relocatedMap.visible.has(relocatedMap.pin), true, 'all shops filter restores the relocated pin');
+  }
+  console.log('PASS ' + checks + ' closure and relocation checks (Node VM + DOM/Leaflet stubs)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

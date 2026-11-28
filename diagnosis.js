@@ -208,7 +208,7 @@ function diagnosisShopStatus(shop, date, checkTime = false, closureDate = date) 
   return shopHoursStatus(shop, date, checkTime, true, closureDate);
 }
 
-const diagnosisNearbyNames = ["食堂 松", "喜多方ラーメン専門店 喜鈴 喜多方店", "会津田舎家", "葵飯店", "喜多屋", "長谷川食堂", "ラーメン酒場 ばってん", "麺や玄", "ラーメンSHOPくるくる軒"];
+const diagnosisNearbyNames = ["食堂 松", "喜多方ラーメン専門店 喜鈴 喜多方店", "会津田舎家", "葵飯店", "喜多屋", "ラーメン酒場 ばってん", "麺や玄", "ラーメンSHOPくるくる軒"];
 const diagnosisRelatedNames = ["ラーメンうめ八", "香福"];
 
 function showDiagnosisAlternatives(kind) {

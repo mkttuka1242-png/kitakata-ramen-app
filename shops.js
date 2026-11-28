@@ -53,7 +53,7 @@
       { id: 52, name: "とりそばにこみ和", area: "喜多方（市街地）", color: "blue", hours: "11:00-13:45,16:30-20:30", closedDays: [0] },
       { id: 53, name: "とんかつ栄", area: "喜多方（市街地）", color: "blue" },
       { id: 54, name: "ニーハオ", area: "喜多方（市街地）", color: "blue", hours: "17:00-23:00", closedDays: [1] },
-      { id: 55, name: "長谷川食堂", area: "喜多方（市街地）", color: "blue" },
+      { id: 55, name: "長谷川商店", area: "喜多方（市街地）", color: "blue", address: "福島県喜多方市字町田8257-5" },
       { id: 56, name: "ラーメン酒場 ばってん", area: "喜多方（市街地）", color: "blue", hoursByDay: { 2: "11:00-14:00,18:00-01:00", 3: "11:00-14:00,18:00-01:00", 4: "11:00-14:00,18:00-01:00", 5: "11:00-14:00,18:00-01:00", 6: "11:00-14:00,18:00-01:00", 0: "11:00-14:00" }, closedDays: [1] },
       { id: 57, name: "RAMEN SHOKUDO! ばぶるす", area: "喜多方（市街地）", color: "blue", hoursWeekday: "11:30-14:00", hoursWeekend: "11:00-14:00", closedDays: [1] },
       { id: 58, name: "ひさじや食堂", area: "喜多方（市街地）", color: "blue" },
