@@ -38,13 +38,19 @@
       align-items: center;
       gap: 16px;
       margin-bottom: 14px;
-      padding: 12px;
+      padding: 5px 12px;
       border: 1px solid #c8bfae;
       border-radius: 12px;
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(8px);
       box-shadow: 0 3px 10px rgba(0,0,0,.08);
       font-weight: 700;
+    }
+
+    .visit-totals {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
     }
 
     #count {
@@ -204,8 +210,20 @@
       }
 
       .summary {
+        justify-content: space-between;
         gap: 8px;
+        padding-inline: 8px;
         font-size: 14px;
+      }
+
+      .visit-totals {
+        flex-direction: column;
+        gap: 2px;
+        line-height: 1.25;
+      }
+
+      #count, #percent {
+        font-size: 13px;
       }
     }
 
@@ -231,18 +249,136 @@
   color: white;
 }
 
-#share-x ,
-#share-x-top {  
-  display: block;
-  margin: 10px auto;
-  padding: 12px 24px;
-  border: none;
-  border-radius: 999px;
-  background: #000;
-  color: #fff;
-  font-size: 16px;
-  font-weight: bold;
+.share-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.share-action {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 6px 9px;
+  border: 1px solid #c8bfae;
+  border-radius: 8px;
+  background: #fff;
+  color: #222;
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
+}
+
+.share-primary {
+  border-color: #a40012;
+  background: #a40012;
+  color: #fff;
+}
+
+.share-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 20px 8px 20px 20px;
+  border-color: #006438;
+  background: #006438;
+  color: #fff;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.share-line img {
+  flex: none;
+  inline-size: auto;
+  block-size: 40px;
+}
+
+.share-action:focus-visible, .share-url:focus-visible {
+  outline: 2px solid #a40012;
+  outline-offset: 2px;
+}
+
+html.share-dialog-open {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.share-dialog {
+  position: fixed;
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  width: min(400px, calc(100% - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+  margin: auto;
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #c8bfae;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #222;
+}
+
+.share-dialog::backdrop {
+  background: rgba(34, 34, 34, 0.45);
+}
+
+.share-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.share-dialog h3 {
+  margin: 14px 0 8px;
+  font-size: 16px;
+}
+
+.site-qr {
+  display: block;
+  width: min(296px, 100%);
+  width: min(296px, 100%, 46dvh);
+  height: auto;
+  margin: 0 auto 12px;
+  image-rendering: pixelated;
+}
+
+.share-url {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #bbb;
+  border-radius: 8px;
+  background: #fff;
+  color: #222;
+  font: inherit;
+  font-size: 16px;
+}
+
+#site-share-url:not([hidden]) {
+  margin-top: 10px;
+}
+
+.share-status {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+.share-status:empty {
+  margin: 0;
+}
+
+.share-options, .share-dialog-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.share-dialog-actions {
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin-top: 12px;
 }
 
 #shop-search {
@@ -267,30 +403,6 @@
   border-radius: 10px;
   background: #fff;
   font-size: 16px;
-}
-
-#share-facebook-top {
-display: block;
-margin: 10px auto 18px;
-padding: 12px 24px;
-border: none;
-border-radius: 999px;
-background: #1877f2;
-color: #fff;
-font-weight: bold;
-cursor: pointer;
-}
-
-#share-threads-top {
-  display: block;
-  margin: 10px auto 18px;
-  padding: 12px 24px;
-  border: none;
-  border-radius: 999px;
-  background: #000;
-  color: #fff;
-  font-weight: bold;
-  cursor: pointer;
 }
 
 .hours-notice {

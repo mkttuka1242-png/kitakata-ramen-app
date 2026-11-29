@@ -296,17 +296,6 @@ function setActiveFilter(activeButton) {
   activeButton.classList.add("active");
 }
 
-const shareXButton = document.getElementById("share-x");
-const shareXTopButton = document.getElementById("share-x-top");
-
-shareXButton.addEventListener("click", () => {
- trackUsage('share_x_click');
- const text = `🍜 喜多方ラーメン巡り\n現在${visited.length}/${shopData.length}店を訪問しました！\n制覇率${Math.round((visited.length / shopData.length) * 100)}%\n「喜多方ラーメン９５」\n#喜多方ラーメン\nhttps://kitakatara-men.com/`;
- const xUrl = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(text);
- window.open(xUrl, "_blank");
- }); 
- shareXTopButton.addEventListener("click", () => shareXButton.click());
-
 const shopSearch = document.getElementById("shop-search");
 
 const areaFilter = document.getElementById("area-filter");
@@ -351,25 +340,80 @@ filterUnvisitedButton.addEventListener("click", () => {
       applyFilters();
       });
       
-const facebookShareTop = document.getElementById("share-facebook-top");
+const siteShareUrl = "https://kitakatara-men.com/";
 
-facebookShareTop.addEventListener("click", () => {
-trackUsage('share_facebook_click');
-const shareUrl = "https://kitakatara-men.com/";
-const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-window.open(facebookUrl, "_blank", "noopener,noreferrer");
+function setupShareDialog(kind) {
+  const trigger = document.getElementById(`open-${kind}-share`);
+  const dialog = document.getElementById(`${kind}-share-dialog`);
+  const url = document.getElementById(`${kind}-share-url`);
+  const status = document.getElementById(`${kind}-share-status`);
+  let scrollPosition;
+  url.value = siteShareUrl;
+
+  trigger.addEventListener("click", () => {
+    scrollPosition = { left: window.scrollX, top: window.scrollY };
+    status.textContent = "";
+    url.hidden = kind === "site";
+    dialog.showModal();
+    document.documentElement.classList.add("share-dialog-open");
+  });
+
+  dialog.addEventListener("close", () => {
+    document.documentElement.classList.remove("share-dialog-open");
+    trigger.focus({ preventScroll: true });
+    if (window.scrollX !== scrollPosition.left || window.scrollY !== scrollPosition.top) {
+      window.scrollTo({ ...scrollPosition, behavior: "instant" });
+    }
+  });
+
+  document.getElementById(`${kind}-share-copy`).addEventListener("click", async () => {
+    try {
+      await window.navigator.clipboard.writeText(siteShareUrl);
+      if (dialog.open) status.textContent = "URLをコピーしました。";
+    } catch {
+      if (!dialog.open) return;
+      url.hidden = false;
+      url.focus({ preventScroll: true });
+      url.select();
+      status.textContent = "表示されたURLを選択してコピーしてください。";
+    }
+  });
+}
+
+setupShareDialog("qr");
+setupShareDialog("site");
+
+const nativeShare = document.getElementById("share-native");
+nativeShare.hidden = typeof window.navigator?.share !== "function";
+nativeShare.addEventListener("click", async () => {
+  const status = document.getElementById("site-share-status");
+  status.textContent = "";
+  try {
+    await window.navigator.share({ title: "喜多方ラーメン95", url: siteShareUrl });
+  } catch (error) {
+    if (error.name !== "AbortError") status.textContent = "共有画面を開けませんでした。「URLをコピー」をお試しください。";
+  }
 });
 
-const threadsShareTop = document.getElementById("share-threads-top");
+document.getElementById("share-x").addEventListener("click", () => {
+  trackUsage('share_x_click');
+  const text = `🍜 喜多方ラーメン巡り\n現在${visited.length}/${shopData.length}店を訪問しました！\n制覇率${Math.round((visited.length / shopData.length) * 100)}%\n「喜多方ラーメン９５」\n#喜多方ラーメン\n${siteShareUrl}`;
+  const xUrl = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(text);
+  window.open(xUrl, "_blank", "noopener,noreferrer");
+});
 
-threadsShareTop.addEventListener("click", () => {
+document.getElementById("share-facebook").addEventListener("click", () => {
+  trackUsage('share_facebook_click');
+  const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(siteShareUrl)}`;
+  window.open(facebookUrl, "_blank", "noopener,noreferrer");
+});
+
+document.getElementById("share-threads").addEventListener("click", () => {
   trackUsage('share_threads_click');
-  const shareUrl = "https://kitakatara-men.com/";
   const done = visited.length;
   const percent = Math.round((done / shopData.length) * 100);
   const shareText = ` 喜多方ラーメン巡り\n訪問済み ${done} / ${shopData.length}店\n制覇率 ${percent}%\n「喜多方ラーメン９５」`;
-
-  const threadsUrl = `https://www.threads.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`;
+  const threadsUrl = `https://www.threads.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(siteShareUrl)}`;
   window.open(threadsUrl, "_blank", "noopener,noreferrer");
 });
 refreshHours();

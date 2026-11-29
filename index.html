@@ -8,7 +8,7 @@
 <title>🍜喜多方ラーメン95🍜｜店舗検索・営業時間・訪問記録</title>
 <meta name="description" content="喜多方市のラーメン店95店舗を探せる「喜多方ラーメン95」。店名やエリアで検索し、営業時間や休業情報を確認できます。好みに合わせたおすすめ診断や、食べ歩きの訪問記録も楽しめます。">
 <link rel="canonical" href="https://kitakatara-men.com/">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=share-qr-20261129">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link id="marker-cluster-css" rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
 <link id="marker-cluster-theme" rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="">
@@ -31,13 +31,16 @@
 <p style="text-align: center; font-weight: bold;">探して、食べて、記録する。喜多方ラーメン巡りをもっと楽しく！</p>
     <p class="note">各店舗の「未訪問」ボタンで訪問を記録できます。「訪問済み」を押すと解除できます。</p>
 
-    <section class="summary" aria-live="polite">
-      <span id="count">訪問済み 0 / 95 店</span>
-      <span id="percent">制覇率 0%</span>
+    <section class="summary" aria-label="訪問集計と共有">
+      <div class="visit-totals" aria-live="polite">
+        <span id="count">訪問済み 0 / 95 店</span>
+        <span id="percent">制覇率 0%</span>
+      </div>
+      <div class="share-controls">
+        <button id="open-qr-share" class="share-action share-primary" type="button" aria-haspopup="dialog" aria-controls="qr-share-dialog">QRで教える</button>
+        <button id="open-site-share" class="share-action" type="button" aria-haspopup="dialog" aria-controls="site-share-dialog">共有</button>
+      </div>
     </section>
- <button id="share-x-top" type="button">Xにポスト</button>
- <button id="share-facebook-top" type="button">Facebookでシェア</button>
-<button id="share-threads-top" type="button">Threadsでシェア</button> 
 <input id="shop-search" type="search" placeholder="店舗名を検索">
 <select id="area-filter">
   <option value="all">すべての地域</option>
@@ -90,9 +93,42 @@
     <div class="actions">
       <button id="reset" class="reset" type="button">すべての訪問チェックを解除</button>
     </div>
-  <button id="share-x" type="button">Xにポスト</button>
   <footer><p><a href="privacy.html">プライバシーポリシー・アクセス解析の設定</a></p></footer>
   </main>
+
+  <dialog id="qr-share-dialog" class="share-dialog" aria-labelledby="qr-share-title">
+    <h2 id="qr-share-title">QRで教える</h2>
+    <img class="site-qr" src="site-qr.gif" width="444" height="444" alt="喜多方ラーメン95のQRコード">
+    <input id="qr-share-url" class="share-url" type="url" aria-label="サイトのURL" readonly>
+    <p id="qr-share-status" class="share-status" role="status"></p>
+    <form method="dialog" class="share-dialog-actions">
+      <button id="qr-share-copy" class="share-action share-primary" type="button">URLをコピー</button>
+      <button class="share-action" type="submit" autofocus>閉じる</button>
+    </form>
+  </dialog>
+
+  <dialog id="site-share-dialog" class="share-dialog" aria-labelledby="site-share-title">
+    <h2 id="site-share-title">共有</h2>
+    <div class="share-options">
+      <a id="share-line" class="share-action share-line" href="https://line.me/R/share?text=https%3A%2F%2Fkitakatara-men.com%2F" target="_blank" rel="noopener noreferrer">
+        <img src="LINE_Brand_icon.png" width="1001" height="1000" alt="">
+        <span>LINEで友だちに教える</span>
+      </a>
+      <button id="share-native" class="share-action share-primary" type="button" hidden>サイトを共有</button>
+      <button id="site-share-copy" class="share-action" type="button">URLをコピー</button>
+      <button id="share-facebook" class="share-action" type="button">Facebookでサイトを紹介</button>
+    </div>
+    <input id="site-share-url" class="share-url" type="url" aria-label="サイトのURL" readonly hidden>
+    <p id="site-share-status" class="share-status" role="status"></p>
+    <h3>訪問実績を投稿</h3>
+    <div class="share-options">
+      <button id="share-x" class="share-action" type="button">Xにポスト</button>
+      <button id="share-threads" class="share-action" type="button">Threadsに投稿</button>
+    </div>
+    <form method="dialog" class="share-dialog-actions">
+      <button class="share-action" type="submit" autofocus>閉じる</button>
+    </form>
+  </dialog>
 
  <script src="analytics.js" data-enhanced-measurement="off-confirmed"></script>
  <script src="shops.js?v=20261129"></script>
@@ -100,7 +136,7 @@
 
   <script src="shop-closures.js?v=20261129"></script>
   <script src="shop-locations.js?v=20261129"></script>
-  <script src="app.js?v=20261129"></script>
+  <script src="app.js?v=share-qr-20261129"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
 <script src="map-view.js?v=20261129"></script>
