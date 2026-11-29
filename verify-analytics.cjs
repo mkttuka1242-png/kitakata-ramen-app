@@ -60,10 +60,19 @@ const events=x=>commands(x).filter(c=>c[0]==='event');
   check(count('visit_remove')===1 && count('visit_add')===1 && x.storage.get('kitakata-ramen-visited-v1')===saved,'visit events once per toggle and records restored');
   x.get('shops').children[91].querySelector('.map-button').fire('click',{stopPropagation(){}});
   check(count('map_click')===1 && count('visit_add')===1 && count('visit_remove')===1,'map not a visit toggle');
-  for(const id of ['share-x','share-x-top','share-facebook-top','share-threads-top']) x.get(id).click();
-  check(count('share_x_click')===2 && count('share_facebook_click')===1 && count('share_threads_click')===1,'both X buttons count once each and all SNS counted as clicks');
+  for(const id of ['share-x','share-facebook','share-threads']) x.get(id).click();
+  check(count('share_x_click')===1 && count('share_facebook_click')===1 && count('share_threads_click')===1,'one click event for each SNS destination');
+  const [xLink, facebookLink, threadsLink] = x.sandbox.opened.slice(-3).map(([url]) => new URL(url));
+  const expectedUrl = 'https://kitakatara-men.com/';
+  check(xLink.origin + xLink.pathname === 'https://twitter.com/intent/tweet' &&
+    xLink.searchParams.get('text') === '🍜 喜多方ラーメン巡り\n現在69/95店を訪問しました！\n制覇率73%\n「喜多方ラーメン９５」\n#喜多方ラーメン\n' + expectedUrl, 'X keeps original visit text and URL');
+  check(facebookLink.origin + facebookLink.pathname === 'https://www.facebook.com/sharer/sharer.php' &&
+    facebookLink.searchParams.get('u') === expectedUrl && [...facebookLink.searchParams.keys()].length === 1, 'Facebook keeps URL-only sharing');
+  check(threadsLink.origin + threadsLink.pathname === 'https://www.threads.com/intent/post' &&
+    threadsLink.searchParams.get('url') === expectedUrl &&
+    threadsLink.searchParams.get('text') === ' 喜多方ラーメン巡り\n訪問済み 69 / 95店\n制覇率 73%\n「喜多方ラーメン９５」', 'Threads keeps original visit text and URL');
   x.get('shop-search').value='PRIVATE_SEARCH';x.get('shop-search').fire('input');
-  check(x.analyticsEvents.length===7,'search sends nothing');
+  check(x.analyticsEvents.length===6,'search sends nothing');
   x.get('start-diagnosis').click();
   x.run('visitTiming="later"; selectedQuestions=diagnosisQuestions.filter(q=>q.enabled && q.category!=="honest").slice(0,3); currentQuestion=0;');
   const answer=()=>x.get('diagnosis-panel').fire('click',{target:{closest:s=>s==='button[data-answer]'?{dataset:{answer:'0'}}:null}});
@@ -95,11 +104,14 @@ const events=x=>commands(x).filter(c=>c[0]==='event');
     y.shopButton(0).click();y.shopButton(0).click();
     y.get('start-diagnosis').click();y.run('finishDiagnosis(shopData[1]);');
     y.get('start-roulette').click();y.runTimers();
-    for(const id of ['share-x','share-x-top','share-facebook-top','share-threads-top'])y.get(id).click();
-    check(y.storage.get('kitakata-ramen-visited-v1')===saved && !y.get('start-roulette').disabled && y.sandbox.opened.length===4,'missing or throwing analytics does not break app '+analytics);
+    for(const id of ['share-x','share-facebook','share-threads'])y.get(id).click();
+    check(y.storage.get('kitakata-ramen-visited-v1')===saved && !y.get('start-roulette').disabled && y.sandbox.opened.length===3,'missing or throwing analytics does not break app '+analytics);
   }
   const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   check((html.match(/src="analytics.js"/g)||[]).length===1 && html.includes('name="referrer" content="no-referrer"') && html.includes('href="privacy.html"'),'one loader, referrer suppression and privacy link');
   check(!fs.readFileSync(path.join(__dirname,'privacy.html'),'utf8').includes('src="analytics.js"'),'privacy page has no tag');
+  const lineLink = html.match(/<div class="share-options">\s*<a id="share-line"[^>]*href="([^"]+)"[^>]*>\s*<img src="LINE_Brand_icon\.png" width="1001" height="1000" alt="">\s*<span>LINEで友だちに教える<\/span>\s*<\/a>\s*<button id="share-native"/);
+  check(lineLink && lineLink[1] === 'https://line.me/R/share?text=' + encodeURIComponent(expectedUrl), 'LINE is first and shares only the canonical URL');
+  check(!/\b(?:src|srcset)="[^"]*(?:line\.me|line-scdn\.net)/i.test(html), 'no LINE resources are embedded');
   console.log('PASS '+checks+' analytics checks (VM/stubs; no data sent to Google)');
 })().catch(e=>{console.error(e);process.exitCode=1;});
