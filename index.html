@@ -8,7 +8,7 @@
 <title>🍜喜多方ラーメン95🍜｜店舗検索・営業時間・訪問記録</title>
 <meta name="description" content="喜多方市のラーメン店95店舗を探せる「喜多方ラーメン95」。店名やエリアで検索し、営業時間や休業情報を確認できます。好みに合わせたおすすめ診断や、食べ歩きの訪問記録も楽しめます。">
 <link rel="canonical" href="https://kitakatara-men.com/">
-<link rel="stylesheet" href="style.css?v=share-qr-20261129">
+<link rel="stylesheet" href="style.css?v=share-preview-20261130">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link id="marker-cluster-css" rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
 <link id="marker-cluster-theme" rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="">
@@ -31,14 +31,14 @@
 <p style="text-align: center; font-weight: bold;">探して、食べて、記録する。喜多方ラーメン巡りをもっと楽しく！</p>
     <p class="note">各店舗の「未訪問」ボタンで訪問を記録できます。「訪問済み」を押すと解除できます。</p>
 
-    <section class="summary" aria-label="訪問集計と共有">
+    <section class="summary" aria-label="訪問集計と紹介・投稿">
       <div class="visit-totals" aria-live="polite">
         <span id="count">訪問済み 0 / 95 店</span>
         <span id="percent">制覇率 0%</span>
       </div>
       <div class="share-controls">
         <button id="open-qr-share" class="share-action share-primary" type="button" aria-haspopup="dialog" aria-controls="qr-share-dialog">QRで教える</button>
-        <button id="open-site-share" class="share-action" type="button" aria-haspopup="dialog" aria-controls="site-share-dialog">共有</button>
+        <button id="open-site-share" class="share-action" type="button" aria-haspopup="dialog" aria-controls="site-share-dialog">紹介・投稿</button>
       </div>
     </section>
 <input id="shop-search" type="search" placeholder="店舗名を検索">
@@ -108,25 +108,46 @@
   </dialog>
 
   <dialog id="site-share-dialog" class="share-dialog" aria-labelledby="site-share-title">
-    <h2 id="site-share-title">共有</h2>
-    <div class="share-options">
-      <a id="share-line" class="share-action share-line" href="https://line.me/R/share?text=https%3A%2F%2Fkitakatara-men.com%2F" target="_blank" rel="noopener noreferrer">
-        <img src="LINE_Brand_icon.png" width="1001" height="1000" alt="">
-        <span>LINEで友だちに教える</span>
-      </a>
-      <button id="share-native" class="share-action share-primary" type="button" hidden>サイトを共有</button>
-      <button id="site-share-copy" class="share-action" type="button">URLをコピー</button>
-      <button id="share-facebook" class="share-action" type="button">Facebookでサイトを紹介</button>
-    </div>
-    <input id="site-share-url" class="share-url" type="url" aria-label="サイトのURL" readonly hidden>
-    <p id="site-share-status" class="share-status" role="status"></p>
-    <h3>訪問実績を投稿</h3>
-    <div class="share-options">
-      <button id="share-x" class="share-action" type="button">Xにポスト</button>
-      <button id="share-threads" class="share-action" type="button">Threadsに投稿</button>
+    <h2 id="site-share-title" tabindex="-1">紹介・投稿</h2>
+    <div id="site-share-content" class="site-share-content">
+      <div id="share-purpose-panel" class="share-options">
+        <button id="share-purpose-intro" class="share-action share-purpose" type="button" autofocus>
+          <strong>喜多方ラーメン95を紹介する</strong>
+          <span>ご家族やお友だちに、このサイトを教える。</span>
+        </button>
+        <button id="share-purpose-visits" class="share-action share-purpose" type="button">
+          <strong>自分の訪問実績を投稿する</strong>
+          <span>訪問店舗数や制覇率をみんなに知らせる。</span>
+        </button>
+      </div>
+      <div id="share-destination-panel" hidden>
+        <label for="site-share-preview" class="share-preview-label">共有する内容</label>
+        <textarea id="site-share-preview" class="share-url" rows="4" readonly></textarea>
+        <p id="site-share-status" class="share-status" role="status"></p>
+        <div class="share-options">
+          <a id="share-line" class="share-action share-line" target="_blank" rel="noopener noreferrer">
+            <img src="LINE_Brand_icon.png" width="1001" height="1000" alt="">
+            <span>LINEで送る</span>
+          </a>
+          <button id="share-x" class="share-action" type="button">Xにポスト</button>
+          <button id="share-facebook" class="share-action" type="button">Facebookでシェア</button>
+          <div id="share-facebook-help" class="share-facebook-help" tabindex="-1" hidden>
+            <p>Facebookの投稿欄には実績文が自動で入りません。下のボタンでコピーし、Facebookで新規投稿を開いて貼り付けてください。</p>
+            <div class="share-options">
+              <button id="share-facebook-copy" class="share-action" type="button">実績文をコピー</button>
+              <button id="share-facebook-open" class="share-action" type="button">Facebookを開く</button>
+            </div>
+            <p id="share-facebook-status" class="share-status" role="status"></p>
+          </div>
+          <button id="share-threads" class="share-action" type="button">Threadsに投稿</button>
+          <button id="share-native" class="share-action" type="button">端末の共有メニューを開く</button>
+          <button id="site-share-copy" class="share-action share-primary" type="button">共有内容をコピー</button>
+        </div>
+      </div>
     </div>
     <form method="dialog" class="share-dialog-actions">
-      <button class="share-action" type="submit" autofocus>閉じる</button>
+      <button id="site-share-back" class="share-action" type="button" hidden>戻る</button>
+      <button class="share-action" type="submit">閉じる</button>
     </form>
   </dialog>
 
@@ -136,7 +157,7 @@
 
   <script src="shop-closures.js?v=20261129"></script>
   <script src="shop-locations.js?v=20261129"></script>
-  <script src="app.js?v=share-qr-20261129"></script>
+  <script src="app.js?v=share-preview-20261130"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
 <script src="map-view.js?v=20261129"></script>

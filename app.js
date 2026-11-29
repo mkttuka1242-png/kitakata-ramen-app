@@ -341,19 +341,17 @@ filterUnvisitedButton.addEventListener("click", () => {
       });
       
 const siteShareUrl = "https://kitakatara-men.com/";
+const siteShareTitle = "喜多方ラーメン95";
+const siteIntroText = `🍜 ${siteShareTitle}\n\n探して、食べて、記録する。\n喜多方ラーメン巡りをもっと楽しく！`;
 
-function setupShareDialog(kind) {
+function setupShareDialog(kind, onOpen) {
   const trigger = document.getElementById(`open-${kind}-share`);
   const dialog = document.getElementById(`${kind}-share-dialog`);
-  const url = document.getElementById(`${kind}-share-url`);
-  const status = document.getElementById(`${kind}-share-status`);
   let scrollPosition;
-  url.value = siteShareUrl;
 
   trigger.addEventListener("click", () => {
     scrollPosition = { left: window.scrollX, top: window.scrollY };
-    status.textContent = "";
-    url.hidden = kind === "site";
+    onOpen();
     dialog.showModal();
     document.documentElement.classList.add("share-dialog-open");
   });
@@ -365,56 +363,140 @@ function setupShareDialog(kind) {
       window.scrollTo({ ...scrollPosition, behavior: "instant" });
     }
   });
-
-  document.getElementById(`${kind}-share-copy`).addEventListener("click", async () => {
-    try {
-      await window.navigator.clipboard.writeText(siteShareUrl);
-      if (dialog.open) status.textContent = "URLをコピーしました。";
-    } catch {
-      if (!dialog.open) return;
-      url.hidden = false;
-      url.focus({ preventScroll: true });
-      url.select();
-      status.textContent = "表示されたURLを選択してコピーしてください。";
-    }
-  });
+  return dialog;
 }
 
-setupShareDialog("qr");
-setupShareDialog("site");
-
-const nativeShare = document.getElementById("share-native");
-nativeShare.hidden = typeof window.navigator?.share !== "function";
-nativeShare.addEventListener("click", async () => {
-  const status = document.getElementById("site-share-status");
-  status.textContent = "";
+async function copyShareText(dialog, field, status, label) {
+  const text = field.value;
   try {
-    await window.navigator.share({ title: "喜多方ラーメン95", url: siteShareUrl });
-  } catch (error) {
-    if (error.name !== "AbortError") status.textContent = "共有画面を開けませんでした。「URLをコピー」をお試しください。";
+    await window.navigator.clipboard.writeText(text);
+    if (dialog.open && field.value === text) status.textContent = `${label}をコピーしました。`;
+  } catch {
+    if (!dialog.open || field.value !== text) return;
+    field.focus();
+    field.select();
+    status.textContent = `表示された${label}を選択してコピーしてください。`;
   }
+}
+
+const qrShareUrl = document.getElementById("qr-share-url");
+const qrShareStatus = document.getElementById("qr-share-status");
+const qrShareDialog = setupShareDialog("qr", () => { qrShareStatus.textContent = ""; });
+qrShareUrl.value = siteShareUrl;
+document.getElementById("qr-share-copy").addEventListener("click", () =>
+  copyShareText(qrShareDialog, qrShareUrl, qrShareStatus, "URL"));
+
+const shareTitle = document.getElementById("site-share-title");
+const shareContent = document.getElementById("site-share-content");
+const sharePurposePanel = document.getElementById("share-purpose-panel");
+const shareDestinationPanel = document.getElementById("share-destination-panel");
+const sharePreview = document.getElementById("site-share-preview");
+const shareStatus = document.getElementById("site-share-status");
+const shareBack = document.getElementById("site-share-back");
+const facebookHelp = document.getElementById("share-facebook-help");
+const facebookStatus = document.getElementById("share-facebook-status");
+const lineShare = document.getElementById("share-line");
+const introPurpose = document.getElementById("share-purpose-intro");
+const visitsPurpose = document.getElementById("share-purpose-visits");
+let shareDraft = null;
+
+function showSharePurposes() {
+  shareDraft = null;
+  shareTitle.textContent = "紹介・投稿";
+  sharePreview.value = "";
+  delete sharePreview.dataset.purpose;
+  shareStatus.textContent = "";
+  facebookStatus.textContent = "";
+  facebookHelp.hidden = true;
+  lineShare.removeAttribute("href");
+  shareDestinationPanel.hidden = true;
+  shareBack.hidden = true;
+  sharePurposePanel.hidden = false;
+  shareContent.scrollTop = 0;
+}
+
+const siteShareDialog = setupShareDialog("site", showSharePurposes);
+
+function showShareDestinations(includeVisits) {
+  let text = siteIntroText;
+  if (includeVisits) {
+    const count = visited.length;
+    const total = shopData.length;
+    const percent = Math.round(count / total * 100);
+    text = `${siteShareTitle}\n訪問済み ${count} / ${total}店\n制覇率 ${percent}%`;
+  }
+
+  shareDraft = { includeVisits, text };
+  shareTitle.textContent = includeVisits ? "自分の訪問実績を投稿する" : "喜多方ラーメン95を紹介する";
+  sharePreview.dataset.purpose = includeVisits ? "visits" : "intro";
+  sharePreview.rows = includeVisits ? 4 : 7;
+  sharePreview.value = `${text}${includeVisits ? "\n" : "\n\n"}${siteShareUrl}`;
+  sharePreview.scrollTop = 0;
+  lineShare.href = `https://line.me/R/share?text=${encodeURIComponent(sharePreview.value)}`;
+  sharePurposePanel.hidden = true;
+  shareDestinationPanel.hidden = false;
+  shareBack.hidden = false;
+  shareContent.scrollTop = 0;
+  shareTitle.focus({ preventScroll: true });
+}
+
+introPurpose.addEventListener("click", () => showShareDestinations(false));
+visitsPurpose.addEventListener("click", () => showShareDestinations(true));
+shareBack.addEventListener("click", () => {
+  const previousPurpose = shareDraft?.includeVisits ? visitsPurpose : introPurpose;
+  showSharePurposes();
+  previousPurpose.focus({ preventScroll: true });
 });
+
+function openShare(url, eventName) {
+  trackUsage(eventName);
+  window.open(url, "_blank", "noopener,noreferrer");
+}
 
 document.getElementById("share-x").addEventListener("click", () => {
-  trackUsage('share_x_click');
-  const text = `🍜 喜多方ラーメン巡り\n現在${visited.length}/${shopData.length}店を訪問しました！\n制覇率${Math.round((visited.length / shopData.length) * 100)}%\n「喜多方ラーメン９５」\n#喜多方ラーメン\n${siteShareUrl}`;
-  const xUrl = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(text);
-  window.open(xUrl, "_blank", "noopener,noreferrer");
-});
-
-document.getElementById("share-facebook").addEventListener("click", () => {
-  trackUsage('share_facebook_click');
-  const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(siteShareUrl)}`;
-  window.open(facebookUrl, "_blank", "noopener,noreferrer");
+  if (!shareDraft) return;
+  openShare(`https://x.com/intent/tweet?text=${encodeURIComponent(shareDraft.text)}&url=${encodeURIComponent(siteShareUrl)}`, "share_x_click");
 });
 
 document.getElementById("share-threads").addEventListener("click", () => {
-  trackUsage('share_threads_click');
-  const done = visited.length;
-  const percent = Math.round((done / shopData.length) * 100);
-  const shareText = ` 喜多方ラーメン巡り\n訪問済み ${done} / ${shopData.length}店\n制覇率 ${percent}%\n「喜多方ラーメン９５」`;
-  const threadsUrl = `https://www.threads.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(siteShareUrl)}`;
-  window.open(threadsUrl, "_blank", "noopener,noreferrer");
+  if (!shareDraft) return;
+  openShare(`https://www.threads.com/intent/post?text=${encodeURIComponent(shareDraft.text)}&url=${encodeURIComponent(siteShareUrl)}`, "share_threads_click");
+});
+
+document.getElementById("share-facebook").addEventListener("click", () => {
+  if (!shareDraft) return;
+  if (shareDraft.includeVisits) {
+    facebookHelp.hidden = false;
+    facebookHelp.focus();
+    return;
+  }
+  openShare(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(siteShareUrl)}`, "share_facebook_click");
+});
+
+document.getElementById("share-facebook-open").addEventListener("click", () => {
+  if (shareDraft?.includeVisits) openShare("https://www.facebook.com/", "share_facebook_click");
+});
+
+document.getElementById("share-facebook-copy").addEventListener("click", () => {
+  if (shareDraft?.includeVisits) return copyShareText(siteShareDialog, sharePreview, facebookStatus, "実績文");
+});
+
+document.getElementById("site-share-copy").addEventListener("click", () => {
+  if (shareDraft) return copyShareText(siteShareDialog, sharePreview, shareStatus, "共有内容");
+});
+
+document.getElementById("share-native").addEventListener("click", async () => {
+  const draft = shareDraft;
+  if (!draft) return;
+  shareStatus.textContent = "";
+  try {
+    await window.navigator.share({ text: draft.text, url: siteShareUrl });
+  } catch (error) {
+    if (error.name !== "AbortError" && siteShareDialog.open && shareDraft === draft) {
+      shareStatus.textContent = "共有メニューを開けませんでした。「共有内容をコピー」をお試しください。";
+      sharePreview.focus();
+    }
+  }
 });
 refreshHours();
 loadHolidays();

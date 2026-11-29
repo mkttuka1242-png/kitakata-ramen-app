@@ -9,6 +9,9 @@ class Element {
   get innerHTML() { return this._innerHTML || ''; }
   constructor() { this.children=[]; this.listeners={}; this.attributes={}; this.textContent=''; this.value='all'; this.hidden=false; this.dataset={}; this.disabled=false; this.classes=new Set(); this.classList={add:x=>this.classes.add(x),remove:x=>this.classes.delete(x),contains:x=>this.classes.has(x),toggle:(x,v)=>v?this.classes.add(x):this.classes.delete(x)}; }
   set className(v) { this._className=v; this.classes=new Set(v.split(' ')); } get className(){return this._className;}
+  focus(){this.focused=true;} select(){this.selected=true;}
+  showModal(){this.open=true;} close(){this.open=false;this.fire("close");}
+  removeAttribute(k){delete this.attributes[k];if(k==="href") delete this.href;}
   setAttribute(k,v){this.attributes[k]=v;} appendChild(e){e.parentElement=this;this.children.push(e);return e;} append(...e){e.forEach(child=>this.appendChild(child));} after(){}
   replaceChildren(...e){this.children=e;} addEventListener(k,f){(this.listeners[k]??=[]).push(f);} click(){this.fire('click',{target:this});} fire(k,event={}){for(const f of this.listeners[k]||[]) f(event);}
   querySelector(s){for(const child of this.children){if(child.classes.has(s.slice(1)))return child;const match=child.querySelector(s);if(match)return match;}return null;} animate(){}
@@ -23,7 +26,7 @@ async function boot({stored='[2]', fail=false, blocked=false, pending=false, now
  const storage=new Map([['kitakata-ramen-visited-v1',stored],['kitakata-ramen-previous-questions','broken']]);
  const shopCard=index=>get('shops').children[index];
  const shopButton=index=>shopCard(index)?.querySelector('.visit-button');
- const doc={getElementById:get,createElement:()=>new Element(),querySelector:s=>get(s),querySelectorAll:s=>s==='#shops .shop-card'?get('shops').children:[]};
+ const doc={documentElement:new Element(),getElementById:get,createElement:()=>new Element(),querySelector:s=>get(s),querySelectorAll:s=>s==='#shops .shop-card'?get('shops').children:[]};
  let resolveFetch; const response={ok:true,json:async()=>({'2026-01-01':'fixture','2026-11-03':'fixture','2025-01-01':'fixture'})};
  const windowEvents=new Element();
  const sandbox={document:doc,localStorage:{getItem:k=>{if(blocked)throw Error('blocked');return storage.get(k)??null;},setItem:(k,v)=>{if(blocked)throw Error('blocked');storage.set(k,v);}},fetch:()=>pending?new Promise(r=>resolveFetch=r):fail?Promise.reject(Error('offline')):Promise.resolve(response),AbortController,Event,setTimeout:()=>1,clearTimeout(){},setInterval(){},window:{confirm:()=>true,open:(...a)=>sandbox.opened.push(a),addEventListener:(name,fn)=>windowEvents.addEventListener(name,fn),dispatchEvent:event=>windowEvents.fire(event.type,event)},opened:[],console};
@@ -65,7 +68,7 @@ if (require.main === module) (async()=>{
  check(b.run('diagnosisShopStatus(shopData[55], new Date(2026,10,8,0,30),true).status === shopHoursStatus(shopData[55],new Date(2026,10,8,0,30),true,true).status'),'shared diagnosis');
  check(b.run('pickRandomRamenShop().id>=1'),'roulette selection');
  b.run('visitTiming = "now"; showDiagnosisAlternatives("nearby")');check(b.get('diagnosis-panel').children.length>2,'nearby alternatives');
- b.run('showDiagnosisAlternatives("related")');check(b.get('diagnosis-panel').children.length>2,'related alternatives'); for(const id of ['share-x','share-facebook','share-threads']) b.get(id).click();check(b.sandbox.opened.length===3,'all SNS buttons in the share menu');
+ b.run('showDiagnosisAlternatives("related")');check(b.get('diagnosis-panel').children.length>2,'related alternatives'); b.get('open-site-share').click(); b.get('share-purpose-intro').click(); for(const id of ['share-x','share-facebook','share-threads']) b.get(id).click();check(b.sandbox.opened.length===3,'all SNS buttons in the share menu');
  // 坂内の希望があっても、営業状態不明を通常のおすすめにしない。
  const bannaiAnswer = 'diagnosisAnswers.length=0; diagnosisAnswers.push(diagnosisQuestions.find(q=>q.id==="honest-001").options[0]);';
  const normalResultText = '営業時間・定休日をもとにご紹介しています。実際の営業状況と異なる場合があります。';
