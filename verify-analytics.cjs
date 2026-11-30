@@ -65,13 +65,12 @@ const events=x=>commands(x).filter(c=>c[0]==='event');
   check(count('share_x_click')===1 && count('share_facebook_click')===1 && count('share_threads_click')===1,'one click event for each SNS destination');
   const [xLink, facebookLink, threadsLink] = x.sandbox.opened.slice(-3).map(([url]) => new URL(url));
   const expectedUrl = 'https://kitakatara-men.com/';
-  const expectedText = '喜多方ラーメン95\n訪問済み 69 / 95店\n制覇率 73%';
+  const expectedText = '喜多方ラーメン95\n訪問済み 69 / 95店\n制覇率 73%\n#喜多方ラーメン';
   check(xLink.origin + xLink.pathname === 'https://x.com/intent/tweet' &&
     xLink.searchParams.get('text') === expectedText && xLink.searchParams.get('url') === expectedUrl, 'X receives the selected visit draft');
   check(facebookLink.href === 'https://www.facebook.com/', 'Facebook opens without sending visit text');
   check(threadsLink.origin + threadsLink.pathname === 'https://www.threads.com/intent/post' &&
-    threadsLink.searchParams.get('url') === expectedUrl &&
-    threadsLink.searchParams.get('text') === expectedText, 'Threads receives the selected visit draft');
+    threadsLink.searchParams.get('text') === expectedText + '\n' + expectedUrl, 'Threads receives the selected visit draft');
   x.get('shop-search').value='PRIVATE_SEARCH';x.get('shop-search').fire('input');
   check(x.analyticsEvents.length===6,'search sends nothing');
   x.get('start-diagnosis').click();
@@ -106,7 +105,7 @@ const events=x=>commands(x).filter(c=>c[0]==='event');
     y.get('start-diagnosis').click();y.run('finishDiagnosis(shopData[1]);');
     y.get('start-roulette').click();y.runTimers();
     y.get('open-site-share').click(); y.get('share-purpose-intro').click();
-    for(const id of ['share-x','share-facebook','share-threads'])y.get(id).click();
+    for(const id of ['share-x','share-facebook','share-facebook-open','share-threads'])y.get(id).click();
     check(y.storage.get('kitakata-ramen-visited-v1')===saved && !y.get('start-roulette').disabled && y.sandbox.opened.length===3,'missing or throwing analytics does not break app '+analytics);
   }
   const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');

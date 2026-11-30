@@ -77,6 +77,11 @@ function holidaysKnownFor(date) {
   return holidayDates.some(key => key.startsWith(date.getFullYear() + "-"));
 }
 function hoursForDate(shop, date, weekend) {
+  if (shop.hoursPeriods) {
+    const day = dateKey(date);
+    const period = shop.hoursPeriods.find(({ startDate, endDate }) => startDate <= day && day <= endDate);
+    if (period) return period.hours;
+  }
   const month = date.getMonth() + 1;
   return ([12,1,2].includes(month) && (weekend ? shop.winterHoursWeekend : shop.winterHoursWeekday)) ||
     ([12,1,2].includes(month) && shop.winterHours) ||
@@ -342,6 +347,7 @@ filterUnvisitedButton.addEventListener("click", () => {
       
 const siteShareUrl = "https://kitakatara-men.com/";
 const siteShareTitle = "喜多方ラーメン95";
+const siteShareHashtag = "#喜多方ラーメン";
 const siteIntroText = `🍜 ${siteShareTitle}\n\n探して、食べて、記録する。\n喜多方ラーメン巡りをもっと楽しく！`;
 
 function setupShareDialog(kind, onOpen) {
@@ -426,10 +432,11 @@ function showShareDestinations(includeVisits) {
     text = `${siteShareTitle}\n訪問済み ${count} / ${total}店\n制覇率 ${percent}%`;
   }
 
+  text += `\n${siteShareHashtag}`;
   shareDraft = { includeVisits, text };
   shareTitle.textContent = includeVisits ? "自分の訪問実績を投稿する" : "喜多方ラーメン95を紹介する";
   sharePreview.dataset.purpose = includeVisits ? "visits" : "intro";
-  sharePreview.rows = includeVisits ? 4 : 7;
+  sharePreview.rows = includeVisits ? 5 : 8;
   sharePreview.value = `${text}${includeVisits ? "\n" : "\n\n"}${siteShareUrl}`;
   sharePreview.scrollTop = 0;
   lineShare.href = `https://line.me/R/share?text=${encodeURIComponent(sharePreview.value)}`;
@@ -460,25 +467,21 @@ document.getElementById("share-x").addEventListener("click", () => {
 
 document.getElementById("share-threads").addEventListener("click", () => {
   if (!shareDraft) return;
-  openShare(`https://www.threads.com/intent/post?text=${encodeURIComponent(shareDraft.text)}&url=${encodeURIComponent(siteShareUrl)}`, "share_threads_click");
+  openShare(`https://www.threads.com/intent/post?text=${encodeURIComponent(sharePreview.value)}`, "share_threads_click");
 });
 
 document.getElementById("share-facebook").addEventListener("click", () => {
   if (!shareDraft) return;
-  if (shareDraft.includeVisits) {
-    facebookHelp.hidden = false;
-    facebookHelp.focus();
-    return;
-  }
-  openShare(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(siteShareUrl)}`, "share_facebook_click");
+  facebookHelp.hidden = false;
+  facebookHelp.focus();
 });
 
 document.getElementById("share-facebook-open").addEventListener("click", () => {
-  if (shareDraft?.includeVisits) openShare("https://www.facebook.com/", "share_facebook_click");
+  if (shareDraft) openShare("https://www.facebook.com/", "share_facebook_click");
 });
 
 document.getElementById("share-facebook-copy").addEventListener("click", () => {
-  if (shareDraft?.includeVisits) return copyShareText(siteShareDialog, sharePreview, facebookStatus, "実績文");
+  if (shareDraft) return copyShareText(siteShareDialog, sharePreview, facebookStatus, "共有内容");
 });
 
 document.getElementById("site-share-copy").addEventListener("click", () => {

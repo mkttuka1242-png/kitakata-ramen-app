@@ -3,7 +3,7 @@ const { boot } = require('./verify.cjs');
 
 const url = 'https://kitakatara-men.com/';
 const title = '喜多方ラーメン95';
-const introText = '🍜 喜多方ラーメン95\n\n探して、食べて、記録する。\n喜多方ラーメン巡りをもっと楽しく！';
+const introText = '🍜 喜多方ラーメン95\n\n探して、食べて、記録する。\n喜多方ラーメン巡りをもっと楽しく！\n#喜多方ラーメン';
 const nextTick = () => new Promise(resolve => setImmediate(resolve));
 let checks = 0;
 
@@ -26,7 +26,7 @@ async function checkSharing(count) {
   const line = get('share-line');
   const dialog = get('site-share-dialog');
   const click = id => get(id).click();
-  const body = `${title}\n訪問済み ${count} / 95店\n制覇率 ${Math.round(count / 95 * 100)}%`;
+  const body = `${title}\n訪問済み ${count} / 95店\n制覇率 ${Math.round(count / 95 * 100)}%\n#喜多方ラーメン`;
   const text = `${body}\n${url}`;
 
   click('open-site-share');
@@ -46,7 +46,7 @@ async function checkSharing(count) {
   click('share-threads');
   const [x, threads] = sandbox.opened.map(([href]) => new URL(href));
   equal([x.origin, x.pathname, x.searchParams.get('text'), x.searchParams.get('url')], ['https://x.com', '/intent/tweet', body, url]);
-  equal([threads.origin, threads.pathname, threads.searchParams.get('text'), threads.searchParams.get('url')], ['https://www.threads.com', '/intent/post', body, url]);
+  equal([threads.origin, threads.pathname, [...threads.searchParams]], ['https://www.threads.com', '/intent/post', [['text', text]]]);
   click('share-facebook');
   equal(get('share-facebook-help').hidden, false);
   equal(sandbox.opened.length, 2);
@@ -54,7 +54,7 @@ async function checkSharing(count) {
   click('share-facebook-copy');
   equal(copied.at(-1), text);
   await nextTick();
-  equal(get('share-facebook-status').textContent, '実績文をコピーしました。');
+  equal(get('share-facebook-status').textContent, '共有内容をコピーしました。');
   click('share-facebook-open');
   equal(sandbox.opened.at(-1)[0], 'https://www.facebook.com/');
   click('share-native');
@@ -72,16 +72,20 @@ async function checkSharing(count) {
   equal(new URL(line.href).searchParams.get('text'), preview.value);
   click('share-x');
   click('share-threads');
-  for (const [href] of sandbox.opened.slice(-2)) {
-    const params = new URL(href).searchParams;
-    equal(params.get('text'), introText);
-    equal(params.get('url'), url);
-  }
+  const [introX, introThreads] = sandbox.opened.slice(-2).map(([href]) => new URL(href));
+  equal(introX.searchParams.get('text'), introText);
+  equal(introX.searchParams.get('url'), url);
+  equal([...introThreads.searchParams], [['text', preview.value]]);
+  const openedBeforeFacebook = sandbox.opened.length;
   click('share-facebook');
-  const facebook = new URL(sandbox.opened.at(-1)[0]);
-  equal(facebook.pathname, '/sharer/sharer.php');
-  equal([...facebook.searchParams], [['u', url]]);
-  equal(get('share-facebook-help').hidden, true);
+  equal(get('share-facebook-help').hidden, false);
+  equal(sandbox.opened.length, openedBeforeFacebook);
+  click('share-facebook-copy');
+  equal(copied.at(-1), preview.value);
+  await nextTick();
+  equal(get('share-facebook-status').textContent, '共有内容をコピーしました。');
+  click('share-facebook-open');
+  equal(sandbox.opened.at(-1)[0], 'https://www.facebook.com/');
   click('share-native');
   equal(shared.at(-1), { text: introText, url });
   click('site-share-copy');

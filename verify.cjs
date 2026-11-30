@@ -27,7 +27,7 @@ async function boot({stored='[2]', fail=false, blocked=false, pending=false, now
  const shopCard=index=>get('shops').children[index];
  const shopButton=index=>shopCard(index)?.querySelector('.visit-button');
  const doc={documentElement:new Element(),getElementById:get,createElement:()=>new Element(),querySelector:s=>get(s),querySelectorAll:s=>s==='#shops .shop-card'?get('shops').children:[]};
- let resolveFetch; const response={ok:true,json:async()=>({'2026-01-01':'fixture','2026-11-03':'fixture','2025-01-01':'fixture'})};
+ let resolveFetch; const response={ok:true,json:async()=>({'2026-01-01':'fixture','2026-11-03':'fixture','2025-01-01':'fixture','2027-01-01':'fixture','2027-03-22':'fixture'})};
  const windowEvents=new Element();
  const sandbox={document:doc,localStorage:{getItem:k=>{if(blocked)throw Error('blocked');return storage.get(k)??null;},setItem:(k,v)=>{if(blocked)throw Error('blocked');storage.set(k,v);}},fetch:()=>pending?new Promise(r=>resolveFetch=r):fail?Promise.reject(Error('offline')):Promise.resolve(response),AbortController,Event,setTimeout:()=>1,clearTimeout(){},setInterval(){},window:{confirm:()=>true,open:(...a)=>sandbox.opened.push(a),addEventListener:(name,fn)=>windowEvents.addEventListener(name,fn),dispatchEvent:event=>windowEvents.fire(event.type,event)},opened:[],console};
  const analyticsEvents=[];
@@ -66,9 +66,67 @@ if (require.main === module) (async()=>{
  check(status({hours:'11:00-15:00',winterHours:'11:00-13:00',closedDays:[]},'2026-01-09T14:00:00')==='closed','winter');check(status({hours:'11:00-15:00',closedDays:[],firstWeekdayClosed:3},'2026-11-04T12:00:00')==='closed','first weekday');
  check(status({},'2026-11-09T12:00:00')==='unknown','missing hours');check(status({hours:'11:00-15:00'},'2026-11-09T12:00:00',true)==='unknown','diagnosis missing closed days');check(status(normal,'2030-11-09T12:00:00')==='unknown','missing year');
  check(b.run('diagnosisShopStatus(shopData[55], new Date(2026,10,8,0,30),true).status === shopHoursStatus(shopData[55],new Date(2026,10,8,0,30),true,true).status'),'shared diagnosis');
+
+ const kirin = await boot();
+ kirin.get('filter-open').click();
+ const kirinCard = kirin.run('shopCards.find(({ shop }) => shop.id === 43)');
+ kirin.run('globalThis.kirinShop = shopData.find(shop => shop.id === 43)');
+ function checkKirin(time, hours, open, label = open ? '営業時間内' : '営業時間外') {
+   kirin.setNow(time);
+   kirin.run('refreshHours()');
+   check(kirinCard.hours.textContent === hours.replace('-', '～'), 'Kirin list hours at ' + time);
+   check(kirinCard.status.textContent === label, 'Kirin list status at ' + time);
+   check(kirinCard.card.hidden === !open, 'Kirin open filter at ' + time);
+   check(kirin.run('isOpenNow(kirinShop)') === open, 'Kirin isOpenNow at ' + time);
+   check(kirin.run('diagnosisShopStatus(kirinShop, new Date(), true).label') === label, 'Kirin timed diagnosis at ' + time);
+   check(kirin.run('diagnosisShopStatus(kirinShop, new Date()).label') ===
+     (label === '定休日' ? label : '営業時間：' + hours), 'Kirin date-only diagnosis at ' + time);
+ }
+
+ for (const [time, hours] of [
+   ['2026-11-30T23:59:59.999', '10:00-16:00'], ['2026-12-01T00:00:00.000', '10:00-16:00'],
+   ['2026-12-01T00:00:00.001', '10:00-16:00'],
+   ['2026-12-31T23:59:59.999', '10:00-16:00'], ['2027-01-01T00:00:00.000', '10:00-14:00'],
+   ['2027-01-01T00:00:00.001', '10:00-14:00'],
+   ['2027-02-28T23:59:59.999', '10:00-14:00'], ['2027-03-01T00:00:00.000', '10:00-16:00'],
+   ['2027-03-01T00:00:00.001', '10:00-16:00'],
+ ]) checkKirin(time, hours, false);
+
+ for (const [date, hours, beforeOpen, beforeClose] of [
+   ['2026-11-29', '07:00-16:00', '06:59', '15:59'],
+   ['2026-12-01', '10:00-16:00', '09:59', '15:59'],
+   ['2026-12-05', '10:00-16:00', '09:59', '15:59'],
+   ['2026-12-31', '10:00-16:00', '09:59', '15:59'],
+   ['2027-01-01', '10:00-14:00', '09:59', '13:59'],
+   ['2027-02-28', '10:00-14:00', '09:59', '13:59'],
+   ['2027-03-01', '10:00-16:00', '09:59', '15:59'],
+   ['2027-03-06', '07:00-16:00', '06:59', '15:59'],
+   ['2027-03-22', '07:00-16:00', '06:59', '15:59'],
+   ['2027-12-04', '07:00-16:00', '06:59', '15:59'],
+ ]) {
+   const [opens, closes] = hours.split('-');
+   checkKirin(date + 'T' + beforeOpen + ':59.999', hours, false);
+   checkKirin(date + 'T' + opens + ':00.000', hours, true);
+   checkKirin(date + 'T' + opens + ':00.001', hours, true);
+   checkKirin(date + 'T' + beforeClose + ':59.999', hours, true);
+   checkKirin(date + 'T' + closes + ':00.000', hours, false);
+   checkKirin(date + 'T' + closes + ':00.001', hours, false);
+ }
+ checkKirin('2026-12-02T12:00:00', '10:00-16:00', false, '定休日');
+ checkKirin('2027-01-06T12:00:00', '10:00-14:00', false, '定休日');
+ checkKirin('2027-03-03T12:00:00', '10:00-16:00', false, '定休日');
+
+ kirin.run('shopData.splice(0, shopData.length, kirinShop); visitTiming = "now";');
+ for (const [time, expected] of [
+   ['2026-12-31T14:00:00', 43], ['2027-01-01T14:00:00', null],
+   ['2027-02-28T14:00:00', null], ['2027-03-01T14:00:00', 43],
+ ]) {
+   kirin.setNow(time);
+   check(kirin.run('pickRecommendedRamenShop()?.id ?? null') === expected, 'Kirin recommendation at ' + time);
+ }
  check(b.run('pickRandomRamenShop().id>=1'),'roulette selection');
  b.run('visitTiming = "now"; showDiagnosisAlternatives("nearby")');check(b.get('diagnosis-panel').children.length>2,'nearby alternatives');
- b.run('showDiagnosisAlternatives("related")');check(b.get('diagnosis-panel').children.length>2,'related alternatives'); b.get('open-site-share').click(); b.get('share-purpose-intro').click(); for(const id of ['share-x','share-facebook','share-threads']) b.get(id).click();check(b.sandbox.opened.length===3,'all SNS buttons in the share menu');
+ b.run('showDiagnosisAlternatives("related")');check(b.get('diagnosis-panel').children.length>2,'related alternatives'); b.get('open-site-share').click(); b.get('share-purpose-intro').click(); for(const id of ['share-x','share-facebook','share-facebook-open','share-threads']) b.get(id).click();check(b.sandbox.opened.length===3,'all SNS buttons in the share menu');
  // 坂内の希望があっても、営業状態不明を通常のおすすめにしない。
  const bannaiAnswer = 'diagnosisAnswers.length=0; diagnosisAnswers.push(diagnosisQuestions.find(q=>q.id==="honest-001").options[0]);';
  const normalResultText = '営業時間・定休日をもとにご紹介しています。実際の営業状況と異なる場合があります。';
