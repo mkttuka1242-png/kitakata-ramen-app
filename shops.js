@@ -41,7 +41,12 @@
       { id: 40, name: "ラーメン 喜一", area: "喜多方（関柴町）", color: "blue", hours: "09:00-14:00", closedDays: [0, 6] },
       { id: 41, name: "きくすい", area: "喜多方（市街地）", color: "blue", hours: "10:00-15:00", springToAutumnWeekendHours: "07:00-15:00", closedDays: [3], closedAfterHoliday: true },
       { id: 42, name: "喜多屋", area: "喜多方（市街地）", color: "blue" },
-      { id: 43, name: "喜多方ラーメン専門店 喜鈴 喜多方店", area: "喜多方（市街地）", color: "blue", hoursWeekday: "10:00-16:00", hoursWeekend: "07:00-16:00", winterHoursWeekday: "10:00-14:00", winterHoursWeekend: "10:00-16:00", closedDays: [3] },
+      { id: 43, name: "喜多方ラーメン専門店 喜鈴 喜多方店", area: "喜多方（市街地）", color: "blue", hoursWeekday: "10:00-16:00", hoursWeekend: "07:00-16:00", closedDays: [3],
+        hoursPeriods: [
+          { startDate: "2026-12-01", endDate: "2026-12-31", hours: "10:00-16:00" },
+          { startDate: "2027-01-01", endDate: "2027-02-28", hours: "10:00-14:00" },
+        ],
+      },
       { id: 44, name: "けいこのぎょうざや", area: "喜多方（市街地）", color: "blue" },
       { id: 45, name: "香福", area: "喜多方（市街地）", color: "blue" },
       { id: 46, name: "喜多方ラーメン 心美", area: "喜多方（市街地）", color: "blue", hours: "11:30-13:30,17:00-19:30" },
