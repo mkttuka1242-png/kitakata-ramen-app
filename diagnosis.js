@@ -230,6 +230,7 @@ diagnosisPanel.addEventListener("change", event => {
 });
 
 function showDiagnosisPurposeQuestion() {
+  const purpose = diagnosisPurpose === "bannai" ? "classic" : diagnosisPurpose;
   renderDiagnosisStep(
     '<h2>どんなお店をお探しですか？</h2>' +
     '<details class="diagnosis-conditions"' + (diagnosisConditions.size ? ' open' : '') +
@@ -242,10 +243,29 @@ function showDiagnosisPurposeQuestion() {
     '<div class="diagnosis-options">' +
     Object.entries(diagnosisPurposes).map(([value, label]) =>
       '<button type="button" data-diagnosis-action="purpose" data-diagnosis-value="' + value +
-      '" aria-pressed="' + (diagnosisPurpose === value) + '">' + label + '</button>'
+      '" aria-pressed="' + (purpose === value) + '">' + label + '</button>'
     ).join("") + '</div>' +
     '<div class="diagnosis-actions"><button type="button" data-diagnosis-action="back-from-purpose">一つ前に戻る</button></div>'
   );
+}
+
+function showClassicShopQuestion() {
+  renderDiagnosisStep([
+    '<h2>行きたいお店は決まっていますか？</h2>',
+    '<div class="diagnosis-options">',
+    '<button type="button" data-diagnosis-action="classic-shop" data-diagnosis-value="bannai">坂内食堂に行きたい</button>',
+    '<button type="button" data-diagnosis-action="classic-shop" data-diagnosis-value="classic">特に決まっていない・おまかせ</button>',
+    '</div><div class="diagnosis-actions">',
+    '<button type="button" data-diagnosis-action="back-from-classic">一つ前に戻る</button>',
+    '</div>',
+  ].join(""));
+}
+
+function confirmDiagnosisPurpose(purpose) {
+  if (!ensureVisitTimingAvailable()) return;
+  diagnosisPurpose = purpose;
+  shownDiagnosisShops.clear();
+  finishDiagnosis(pickRecommendedRamenShop());
 }
 
 diagnosisButton.addEventListener("click", () => {
@@ -331,10 +351,18 @@ diagnosisPanel.addEventListener("click", event => {
       showVisitTimingQuestion();
       break;
     case "purpose":
-      if (!Object.hasOwn(diagnosisPurposes, value) || !ensureVisitTimingAvailable()) return;
-      diagnosisPurpose = value;
-      shownDiagnosisShops.clear();
-      finishDiagnosis(pickRecommendedRamenShop());
+      if (!Object.hasOwn(diagnosisPurposes, value)) return;
+      if (value === "classic") {
+        if (ensureVisitTimingAvailable()) showClassicShopQuestion();
+      } else {
+        confirmDiagnosisPurpose(value);
+      }
+      break;
+    case "classic-shop":
+      if (value === "classic" || value === "bannai") confirmDiagnosisPurpose(value);
+      break;
+    case "back-from-classic":
+      if (ensureVisitTimingAvailable()) showDiagnosisPurposeQuestion();
       break;
   }
 });
