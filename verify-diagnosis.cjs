@@ -40,7 +40,14 @@ function diagnosisUI(app) {
       target: { id: 'diagnosis-later-form', elements: { day: { value: day }, slot: { value: slot } } },
     }),
     start: () => app.get('start-diagnosis').click(),
-    purpose: value => action('purpose', value),
+    purpose: value => {
+      if (value === 'classic' || value === 'bannai') {
+        action('purpose', 'classic');
+        action('classic-shop', value);
+      } else {
+        action('purpose', value);
+      }
+    },
     condition: (diagnosisCondition, checked) => panel.fire('change', {target: {dataset: {diagnosisCondition}, checked}}),
     press: text => {
       const button = panel.children.find(child => child.textContent === text);
@@ -127,11 +134,41 @@ function diagnosisUI(app) {
   ui.timing('later');
   ui.timing('undecided');
   check(ui.html().includes('data-diagnosis-condition="dog" checked'), 'conditions survive back navigation');
-  equal((ui.html().match(/data-diagnosis-action="purpose"/g) || []).length, 7, 'seven purpose choices');
+  equal((ui.html().match(/data-diagnosis-action="purpose"/g) || []).length, 6, 'six purpose choices');
+  check(!ui.html().includes('坂内食堂に行きたい'), 'top-level choices omit Bannai');
   for (const label of ['お店選びの希望条件（任意）','複数選べます','行列や待ち時間が長いのは避けたい','子ども連れで利用したい','犬連れで利用したい','まだ行ったことのないお店に行きたい']) {
     check(ui.html().includes(label), 'purpose and conditions text: ' + label);
   }
   ui.condition('dog', false);
+
+  const classicFlow = await boot({ now, profile: skipped });
+  const c = diagnosisUI(classicFlow);
+  classicFlow.run('Math.random=()=>0.8');
+  c.start();
+  c.timing('now');
+  c.condition('queue', true);
+  c.action('purpose','bannai');
+  check(c.html().includes('どんなお店をお探しですか？') && classicFlow.run('lastDiagnosisShop===null'), 'Bannai is not a top-level purpose');
+  c.action('purpose','classic');
+  check(c.html().includes('行きたいお店は決まっていますか？'), 'classic opens the follow-up');
+  check(c.html().includes('坂内食堂に行きたい') && c.html().includes('特に決まっていない・おまかせ'), 'follow-up shows both choices');
+  equal(classicFlow.analyticsEvents.map(event=>event[0]), ['diagnosis_start'], 'no result or result event until a choice is made');
+  c.action('back-from-classic');
+  check(c.html().includes('data-diagnosis-condition="queue" checked') && classicFlow.run('visitTiming==="now"'), 'back retains conditions and timing');
+  c.action('purpose','classic');
+  c.action('classic-shop','classic');
+  check([2,14,26].includes(classicFlow.run('lastDiagnosisShop.id')) && classicFlow.run('diagnosisPurpose==="classic"'), 'undecided shop uses classic selection');
+  equal(classicFlow.analyticsEvents.filter(event=>event[0]==='diagnosis_result').length, 1, 'classic completion records only one result');
+
+  const expiring = await boot({ now:'2026-12-01T14:59:59+09:00', profile: skipped });
+  const expiringUI = diagnosisUI(expiring);
+  expiringUI.start();
+  expiringUI.timing('today-lunch');
+  expiringUI.action('purpose','classic');
+  expiring.setNow('2026-12-01T15:00:00+09:00');
+  expiringUI.action('classic-shop','bannai');
+  check(expiringUI.html().includes('いつラーメンを食べに行きますか？') &&
+    !expiring.analyticsEvents.some(event=>event[0]==='diagnosis_result'), 'expired time is reselected during the follow-up');
 
   const choices = await boot({ now, profile: skipped, stored: '[2,14,92]' });
   const flow = diagnosisUI(choices);

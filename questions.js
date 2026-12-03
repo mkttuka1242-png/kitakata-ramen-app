@@ -21,7 +21,6 @@ const diagnosisProfileQuestions = {
 
 const diagnosisPurposes = {
   classic: "王道の喜多方ラーメンを食べたい",
-  bannai: "坂内食堂に行きたい",
   new: "まだ行ったことのないお店に行きたい",
   quick: "すぐに食べたい",
   crawl: "何軒か食べ歩きたい",
