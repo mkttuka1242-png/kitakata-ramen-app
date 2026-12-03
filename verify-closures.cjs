@@ -122,11 +122,12 @@ function panelText(node) {
     equal(panelText(app.get('diagnosis-panel')).includes('めん処 縁'), false, kind + ' alternatives exclude closures');
   }
   run('const bannai = shopData.find(shop => shop.name === "坂内食堂");');
-  run('shopClosures[bannai.id] = shopClosures[77]; diagnosisAnswers.push("はい、バレました😂");');
-  equal(run('pickRecommendedRamenShop()?.id === bannai.id'), false, 'special recommendation excludes a closed shop');
+  run('shopClosures[bannai.id] = shopClosures[77]; diagnosisPurpose = "bannai";');
+  equal(run('pickRecommendedRamenShop()?.diagnosisClosed'), true, 'requested closed shop is flagged for alternate guidance');
+  equal(run('pickRecommendedRamenShop({ another: true })?.id === bannai.id'), false, 'alternate recommendation excludes a closed shop');
   run('showDiagnosisResult(bannai)');
   equal(panelText(app.get('diagnosis-panel')).includes('坂内食堂'), false, 'a stale result cannot reopen a closed recommendation');
-  run('delete shopClosures[bannai.id]; diagnosisAnswers.length = 0;');
+  run('delete shopClosures[bannai.id]; diagnosisPurpose = null;');
 
   const rouletteButton = app.get('start-roulette');
   const panel = app.get('diagnosis-panel');

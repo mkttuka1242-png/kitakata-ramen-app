@@ -74,7 +74,7 @@ function setup(instant) {
   const snapshot=JSON.stringify(fresh);stale();
   check(remount.queue.size===1 && JSON.stringify(fresh)===snapshot,'remount invalidates old callback');
   const saved=JSON.stringify(Array.from({length:69},(_,i)=>i+1));
-  const app=await boot({stored:saved,now:'2026-11-15T01:00:00+09:00'});
+  const app=await boot({stored:saved,profile:'{"visits":null,"ramen":null}',now:'2026-11-15T01:00:00+09:00'});
   let mounted=null;let unmounted=0;app.sandbox.window.ramenDawnNote={mount:element=>{mounted=element;},unmount:()=>{unmounted++;}};
   app.get('start-diagnosis').click();
   check(mounted===app.get('diagnosis-dawn-note') && app.get('diagnosis-panel').innerHTML.includes('diagnosis-later-row'),'timing screen mounts separate note');
@@ -113,7 +113,7 @@ function setup(instant) {
   }
   // 実際の画面切替ハンドラにモジュールをつなぎ、4:01の質問遷移で即時解除。
   const lifecycle=setup('2026-11-15T04:01:00+09:00');lifecycle.unmount();
-  const integrated=await boot({stored:saved,now:'2026-11-15T04:01:00+09:00'});
+  const integrated=await boot({stored:saved,profile:'{"visits":null,"ramen":null}',now:'2026-11-15T04:01:00+09:00'});
   integrated.sandbox.window.ramenDawnNote={mount:element=>{element.isConnected=true;lifecycle.mount(element);},unmount:lifecycle.unmount};
   integrated.get('start-diagnosis').click();
   check(lifecycle.queue.size===1 && lifecycle.listenerCount()===3,'4:01 timing screen owns timer and listeners');

@@ -16,7 +16,7 @@ class Element {
   replaceChildren(...e){this.children=e;} addEventListener(k,f){(this.listeners[k]??=[]).push(f);} click(){this.fire('click',{target:this});} fire(k,event={}){for(const f of this.listeners[k]||[]) f(event);}
   querySelector(s){for(const child of this.children){if(child.classes.has(s.slice(1)))return child;const match=child.querySelector(s);if(match)return match;}return null;} animate(){}
 }
-async function boot({stored='[2]', fail=false, blocked=false, pending=false, now=null, timers=false, analytics='capture'}={}) {
+async function boot({stored='[2]', fail=false, blocked=false, pending=false, now=null, timers=false, analytics='capture', profile=null}={}) {
  let clockTime = now === null ? null : new Date(now).getTime();
  class TestDate extends Date {
    constructor(...args) { super(...(args.length ? args : [clockTime === null ? Date.now() : clockTime])); }
@@ -24,6 +24,7 @@ async function boot({stored='[2]', fail=false, blocked=false, pending=false, now
  }
  const ids={}; const find=(nodes,id)=>{for(const n of nodes){if(n.id===id)return n;const found=find(n.children||[],id);if(found)return found;}}; const get=id=>ids[id]||find(Object.values(ids),id)||(ids[id]=new Element()); get('shop-search').value='';
  const storage=new Map([['kitakata-ramen-visited-v1',stored],['kitakata-ramen-previous-questions','broken']]);
+ if (profile !== null) storage.set('kitakata-ramen-diagnosis-profile-v1', profile);
  const shopCard=index=>get('shops').children[index];
  const shopButton=index=>shopCard(index)?.querySelector('.visit-button');
  const doc={documentElement:new Element(),getElementById:get,createElement:()=>new Element(),querySelector:s=>get(s),querySelectorAll:s=>s==='#shops .shop-card'?get('shops').children:[]};
@@ -53,8 +54,8 @@ if (require.main === module) (async()=>{
  b.get('shop-search').value='坂内'; b.get('shop-search').fire('input'); b.get('filter-all').click(); check(b.get('result-count').textContent==='表示中 1店','combined search');
  for(const raw of ['broken','null','{}']) {const x=await boot({stored:raw});check(x.get('shops').children.length===95,'bad storage boots');check(x.storage.get('kitakata-ramen-visited-v1')===raw,'original bad data untouched');}
  const blocked=await boot({blocked:true}); blocked.shopButton(0).click();check(blocked.run('visited.length')===1,'blocked storage stays usable');
- check(b.run('pickDiagnosisQuestions().length')===3,'bad question history');
- b.run('showDiagnosisResult(null)'); b.get('diagnosis-panel').children.find(e => e.listeners.click?.length).click();check(b.run('diagnosisAnswers.length')===0,'retry works');
+ b.get('start-diagnosis').click();check(b.get('diagnosis-panel').innerHTML.includes('喜多方市を訪れたこと'), 'obsolete question history does not block onboarding');
+ b.run('showDiagnosisResult(null)'); b.get('diagnosis-panel').children.find(e => e.listeners.click?.length).click();check(b.run('visitTiming===null') && b.get('diagnosis-panel').innerHTML.includes('data-visit-timing'),'retry works');
  const offline=await boot({fail:true});check(offline.run('holidayState')==='failed','failure state');check(offline.get('holiday-status').textContent.includes('取得できません'),'failure notice');check(offline.run('isOpenNow(shopData[1])')===false,'unknown excluded');
  const loading=await boot({pending:true});loading.get('filter-open').click();check(loading.get('result-count').textContent==='表示中 0店','pending excluded');await loading.finish();check(loading.run('holidayState')==='ready','fetch completed');check(loading.get('result-count').textContent=== '表示中 '+loading.run('shopData.filter(s=>isOpenNow(s)).length')+'店','fetch refilters');
  const status=(shop, date, strict=false)=>b.run('shopHoursStatus('+JSON.stringify(shop)+',new Date('+JSON.stringify(date)+'),true,'+strict+').status');
@@ -128,10 +129,13 @@ if (require.main === module) (async()=>{
  b.run('visitTiming = "now"; showDiagnosisAlternatives("nearby")');check(b.get('diagnosis-panel').children.length>2,'nearby alternatives');
  b.run('showDiagnosisAlternatives("related")');check(b.get('diagnosis-panel').children.length>2,'related alternatives'); b.get('open-site-share').click(); b.get('share-purpose-intro').click(); for(const id of ['share-x','share-facebook','share-facebook-open','share-threads']) b.get(id).click();check(b.sandbox.opened.length===3,'all SNS buttons in the share menu');
  // 坂内の希望があっても、営業状態不明を通常のおすすめにしない。
- const bannaiAnswer = 'diagnosisAnswers.length=0; diagnosisAnswers.push(diagnosisQuestions.find(q=>q.id==="honest-001").options[0]);';
- const normalResultText = '営業時間・定休日をもとにご紹介しています。実際の営業状況と異なる場合があります。';
- const laterResultText = '来店日時を決めずに、お好みに合うお店をご紹介しています。ご来店前に店舗の営業時間・定休日をご確認ください。';
- const resultTexts = x => x.get('diagnosis-panel').children.map(e=>e.textContent);
+ const bannaiAnswer = 'diagnosisPurpose="bannai";';
+ const normalResultText = '今日のお昼は営業予定です。';
+ const laterResultText = '来店日が決まったら、営業時間をご確認ください。';
+ const resultTexts = x => {
+   const texts = element => [element.textContent, ...element.children.flatMap(texts)];
+   return x.get('diagnosis-panel').children.flatMap(texts);
+ };
  for (const scenario of [
    {name:'failed holidays', options:{fail:true}, state:'failed', date:'2026-11-09T12:00:00'},
    {name:'pending holidays', options:{pending:true}, state:'loading', date:'2026-11-09T12:00:00'},
@@ -144,20 +148,20 @@ if (require.main === module) (async()=>{
    x.run('showDiagnosisResult(pickRecommendedRamenShop())');
    const texts=resultTexts(x);
    check(texts.some(t=>t.includes('坂内食堂')), scenario.name+' retains requested shop');
-   check(texts.some(t=>t.startsWith('判定できません。') && t.includes('営業状況を確認できない')), scenario.name+' explicit unknown notice');
-   check(!texts.includes(normalResultText) && !texts.some(t=>t.includes('やっぱり坂内でしたね')), scenario.name+' no normal recommendation');
-   x.get('diagnosis-panel').children.find(e=>e.listeners.click?.length).click();
-   check(x.run('visitTiming===null && diagnosisAnswers.length===0') && x.get('diagnosis-panel').innerHTML.includes('data-visit-timing'), scenario.name+' retry');
+   check(texts.includes('営業予定を確認できませんでした。'), scenario.name+' explicit unknown notice');
+   check(!texts.includes(normalResultText) && !texts.includes('あなたにおすすめのお店'), scenario.name+' no normal recommendation');
+   x.get('diagnosis-panel').children.find(e=>e.textContent==='条件を変更する').click();
+   check(x.run('visitTiming===null') && x.get('diagnosis-panel').innerHTML.includes('data-visit-timing'), scenario.name+' retry');
    if (scenario.options.pending) await x.finish();
  }
  const known=await boot();
  known.run(bannaiAnswer + 'visitTiming="today-lunch";');
- for (const [date, closed] of [['2026-11-09T12:00:00',false], ['2026-11-09T19:00:00',true], ['2026-11-12T12:00:00',true]]) {
+ for (const [date, closed, message] of [['2026-11-09T12:00:00',false,normalResultText], ['2026-11-09T19:00:00',true,'ご希望の時間は営業時間外です。'], ['2026-11-12T12:00:00',true,'ご希望の日は定休日です。']]) {
    known.run('getVisitDate=()=>new Date('+JSON.stringify(date)+');');
    check(known.run('pickRecommendedRamenShop().id===14 && !pickRecommendedRamenShop().diagnosisUnknown && pickRecommendedRamenShop().diagnosisClosed==='+closed), 'known Bannai state '+date);
    known.run('showDiagnosisResult(pickRecommendedRamenShop())');
    const texts=resultTexts(known);
-   check(closed ? texts.includes('指定日時は定休日または営業時間外です。') && known.get('diagnosis-panel').children.filter(e=>e.dataset.diagnosisAlternative).length===3 : texts.includes(normalResultText), 'known Bannai result '+date);
+   check(texts.includes(message) && (!closed || known.get('diagnosis-panel').children.filter(e=>e.dataset.diagnosisAlternative).length===3), 'known Bannai result '+date);
  }
  known.run('visitTiming="later"; getVisitDate=()=>null; showDiagnosisResult(pickRecommendedRamenShop());');
  check(resultTexts(known).includes(laterResultText) && !resultTexts(known).includes(normalResultText), 'unspecified future date uses undated guidance');
@@ -192,9 +196,9 @@ if (require.main === module) (async()=>{
  check(timed.run('visitTiming===null') && !timed.get('diagnosis-panel').innerHTML.includes('data-visit-timing="today-night"'), 'stale night option rejected');
  timed.setNow('2026-11-09T14:59:59'); selectTiming('today-lunch');
  timed.setNow('2026-11-09T15:00:00');
- timed.get('diagnosis-panel').fire('click',{target:{closest:selector=>selector==='button[data-answer]' ? {dataset:{answer:'0'}} : null}});
- check(timed.run('visitTiming===null && diagnosisAnswers.length===0') && !timed.get('diagnosis-panel').innerHTML.includes('data-visit-timing="today-lunch"'), 'expired period during questions restarts timing');
- check(resultTexts(timed).some(t=>t.includes('選択した時間帯が終了')), 'expiry explanation');
+ timed.get('diagnosis-panel').fire('click',{target:{closest:selector=>selector==='button[data-diagnosis-action]' ? {dataset:{diagnosisAction:'purpose',diagnosisValue:'auto'}} : null}});
+ check(timed.run('visitTiming===null && diagnosisPurpose===null') && !timed.get('diagnosis-panel').innerHTML.includes('data-visit-timing="today-lunch"'), 'expired period during questions restarts timing');
+ check(resultTexts(timed).some(t=>t.includes('選んだ時間帯が過ぎました')), 'expiry explanation');
  timed.setNow('2026-11-09T23:59:59');
  for (const [timing,hour] of [['tomorrow-lunch',12],['tomorrow-evening',17],['tomorrow-night',19]]) {
    selectTiming(timing);
@@ -210,7 +214,7 @@ if (require.main === module) (async()=>{
      const selectedAt=new Date(day+'T'+String(end-1).padStart(2,'0')+':59:00');
      const x=await boot({now:selectedAt.getTime()});
      const select=value=>x.get('diagnosis-panel').fire('click',{target:{closest:s=>s==='button[data-visit-timing]'?{dataset:{visitTiming:value}}:null}});
-     const answer=()=>x.get('diagnosis-panel').fire('click',{target:{closest:s=>s==='button[data-answer]'?{dataset:{answer:'0'}}:null}});
+     const answer=()=>x.get('diagnosis-panel').fire('click',{target:{closest:s=>s==='button[data-diagnosis-action]'?{dataset:{diagnosisAction:'purpose',diagnosisValue:'auto'}}:null}});
      const expectedStart=new Date(selectedAt); expectedStart.setHours(start,0,0,0);
      const expectedEnd=new Date(selectedAt); expectedEnd.setHours(end,0,0,0);
      select(timing);
@@ -218,15 +222,15 @@ if (require.main === module) (async()=>{
      x.setNow(expectedEnd.getTime()-1);
      check(x.run('ensureVisitTimingAvailable()') && x.run('getVisitDate().getTime()')===expectedEnd.getTime()-1, timing+' valid until last millisecond '+day);
      x.setNow(expectedEnd.getTime()); answer();
-     check(x.run('visitTiming===null && selectedTodayPeriod===null && diagnosisAnswers.length===0'), timing+' expires at same-day end '+day);
+     check(x.run('visitTiming===null && selectedTodayPeriod===null && diagnosisPurpose===null'), timing+' expires at same-day end '+day);
      x.setNow(selectedAt.getTime()); select(timing);
      const nextMidnight=new Date(selectedAt); nextMidnight.setDate(nextMidnight.getDate()+1); nextMidnight.setHours(0,1,0,0);
      x.setNow(nextMidnight.getTime());
      check(x.run('Number.isNaN(getVisitDate().getTime())'), timing+' expired date cannot be rebased '+day);
      check(x.run('selectedTodayPeriod.targetDate')===day && x.run('selectedTodayPeriod.end.getTime()')===expectedEnd.getTime(), timing+' keeps original bounds after midnight '+day);
      answer();
-     check(x.run('visitTiming===null && selectedTodayPeriod===null && currentQuestion===0 && diagnosisAnswers.length===0') && x.get('diagnosis-panel').innerHTML.includes('data-visit-timing'), timing+' midnight answer restarts timing '+day);
-     check(resultTexts(x).some(t=>t.includes('選択した時間帯が終了')), timing+' midnight expiry notice '+day);
+     check(x.run('visitTiming===null && selectedTodayPeriod===null && diagnosisPurpose===null') && x.get('diagnosis-panel').innerHTML.includes('data-visit-timing'), timing+' midnight answer restarts timing '+day);
+     check(resultTexts(x).some(t=>t.includes('選んだ時間帯が過ぎました')), timing+' midnight expiry notice '+day);
      select(timing);
      check(x.run('selectedTodayPeriod.targetDate')===nextMidnight.getFullYear()+'-'+String(nextMidnight.getMonth()+1).padStart(2,'0')+'-'+String(nextMidnight.getDate()).padStart(2,'0'), timing+' explicit reselection uses new day '+day);
      select('tomorrow-lunch');
@@ -252,7 +256,7 @@ if (require.main === module) (async()=>{
    check(resultTexts(policy).includes(laterResultText) && !resultTexts(policy).includes(normalResultText), 'undated guidance for shop '+shopId);
  }
  policy.run('visitTiming="now"; showDiagnosisResult(shopData[1]);');
- check(resultTexts(policy).includes(normalResultText) && !resultTexts(policy).includes(laterResultText), 'dated guidance unchanged');
+ check(resultTexts(policy).includes('現在、営業時間内です。') && !resultTexts(policy).includes(laterResultText), 'dated guidance uses current hours');
  const korakuenNote='喜多方で、あえての幸楽苑！いつもの味を楽しむのも、今日の運しだい。';
  for (let index=0;index<95;index++) {
    policy.run('Math.random=()=>'+((index+0.5)/95));

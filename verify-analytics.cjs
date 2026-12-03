@@ -74,11 +74,15 @@ const events=x=>commands(x).filter(c=>c[0]==='event');
   x.get('shop-search').value='PRIVATE_SEARCH';x.get('shop-search').fire('input');
   check(x.analyticsEvents.length===6,'search sends nothing');
   x.get('start-diagnosis').click();
-  x.run('visitTiming="later"; selectedQuestions=diagnosisQuestions.filter(q=>q.enabled && q.category!=="honest").slice(0,3); currentQuestion=0;');
-  const answer=()=>x.get('diagnosis-panel').fire('click',{target:{closest:s=>s==='button[data-answer]'?{dataset:{answer:'0'}}:null}});
-  answer();answer();
+  const panel = x.get('diagnosis-panel');
+  const clickAction = (diagnosisAction, diagnosisValue) => panel.fire('click', {
+    target: { closest: selector => selector === 'button[data-diagnosis-action]' ? { dataset: { diagnosisAction, diagnosisValue } } : null },
+  });
+  clickAction('visits','first');
+  clickAction('ramen','outside');
+  panel.fire('click',{target:{closest:selector=>selector==='button[data-visit-timing]'?{dataset:{visitTiming:'later'}}:null}});
   check(count('diagnosis_start')===1 && count('diagnosis_result')===0,'questions are not results');
-  answer();
+  clickAction('purpose','auto');
   check(count('diagnosis_result')===1,'completion result counted once');
   x.run('showDiagnosisResult(lastDiagnosisShop);');
   check(count('diagnosis_result')===1,'result redisplay is not new completion');
