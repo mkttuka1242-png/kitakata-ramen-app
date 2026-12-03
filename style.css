@@ -619,44 +619,177 @@ html.share-dialog-open {
   border: 1px solid #b9a9e5;
 }
 
-#diagnosis-panel button[data-answer] {
+.diagnosis-options, .diagnosis-actions {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+#diagnosis-panel .diagnosis-options button,
+#diagnosis-panel .diagnosis-actions button,
+#diagnosis-panel .diagnosis-result-action,
+#diagnosis-panel [data-diagnosis-back] {
   min-height: 48px;
   padding: 10px 14px;
-  margin: 4px;
   border: 1px solid #d8b98e;
   border-radius: 10px;
-  background-color: #fff8ed;
+  background: #fff8ed;
   color: #4a2c16;
-  font-size: 14px;
+  font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-#diagnosis-panel button[data-answer] {
-  min-height: 48px;
-  padding: 10px 14px;
-  margin: 4px;
+#diagnosis-panel .diagnosis-options button {
+  width: 100%;
+  text-align: start;
+}
+
+#diagnosis-panel .diagnosis-actions button,
+#diagnosis-panel .diagnosis-secondary-action,
+#diagnosis-panel [data-diagnosis-back] {
+  background: #faf8f4;
+  border-color: #d2c9bd;
+  color: #51483d;
+}
+
+.diagnosis-note {
+  color: #554c43;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.diagnosis-progress {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  max-width: 300px;
+  font-size: 0.85rem;
+}
+
+.diagnosis-progress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #a45028;
+}
+
+#diagnosis-panel button[aria-pressed="true"] {
+  background: #fbe9d6;
+  border-color: #946332;
+}
+
+#diagnosis-panel .diagnosis-result-action {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin-block: 8px;
+  text-align: center;
+}
+
+#diagnosis-panel .diagnosis-map-action {
+  color: #fff;
+  background: #a40012;
+  border-color: #a40012;
+  text-decoration: none;
+}
+
+.diagnosis-shop-name {
+  margin: 14px 0 8px;
+  font-size: clamp(1.35rem, 5vw, 1.75rem);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.diagnosis-shop-details {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  background: #fff8ed;
+  border-radius: 8px;
+}
+
+.diagnosis-shop-details div {
+  display: grid;
+  grid-template-columns: minmax(4em, auto) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding-block: 6px;
+}
+
+.diagnosis-shop-details div + div {
+  border-top: 1px solid #eadbc9;
+}
+
+.diagnosis-shop-details dt {
+  font-weight: 700;
+}
+
+.diagnosis-shop-details dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.diagnosis-reason-heading {
+  margin: 16px 0 4px;
+  font-size: 1rem;
+}
+
+.diagnosis-calendar {
+  display: grid;
+  gap: 10px;
+  margin-block: 12px;
+}
+
+.diagnosis-calendar label {
+  display: grid;
+  gap: 4px;
+}
+
+.diagnosis-calendar input,
+.diagnosis-calendar select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+}
+
+#diagnosis-panel :focus-visible {
+  outline: 2px solid #895615;
+  outline-offset: 2px;
+}
+
+.diagnosis-conditions {
   border: 1px solid #d8b98e;
   border-radius: 10px;
-  background-color: #fff8ed;
-  color: #4a2c16;
-  font-size: 14px;
-  font-weight: 600;
+  padding-inline: 12px;
+}
+
+.diagnosis-conditions summary,
+.diagnosis-conditions label {
+  min-height: 44px;
   cursor: pointer;
 }
 
+.diagnosis-conditions summary {
+  align-content: center;
+}
 
-#diagnosis-panel button[data-visit-timing] {
-  min-height: 48px;
-  padding: 10px 14px;
-  margin: 4px;
-  border: 1px solid #d8b98e;
-  border-radius: 10px;
-  background-color: #fff8ed;
-  color: #4a2c16;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+.diagnosis-conditions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diagnosis-conditions input {
+  flex: none;
+}
+
+.diagnosis-conditions p {
+  margin-block: 4px 12px;
 }
 
 /* 坂内食堂の特別診断：選択ボタン */
@@ -677,9 +810,17 @@ html.share-dialog-open {
 }
 
 /* 状態表示と注意書きを狭い画面でも折り返す */
+.diagnosis-comment {
+  padding: 10px 14px;
+  border-inline-start: 3px solid #b6492d;
+  border-radius: 6px;
+  background-color: #fff1e8;
+  color: #592c20;
+  line-height: 1.6;
+}
+
 .hours-disclaimer { font-size: 0.9rem; line-height: 1.7; overflow-wrap: anywhere; }
-.diagnosis-later-row { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle; }
-.diagnosis-later-row > button { flex: 0 0 auto; }
+.diagnosis-later-row { display: grid; gap: 4px; min-width: 0; }
 .diagnosis-dawn-note { min-width: 0; color: #555; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; text-align: left; }
 .filters button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 

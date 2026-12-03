@@ -70,37 +70,54 @@ const holidayNotice = document.createElement("p");
 holidayNotice.id = "holiday-status";
 holidayNotice.setAttribute("role", "status");
 document.querySelector(".hours-notice").append(holidayNotice);
-function dateKey(date) {
-  return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+function scheduleDateParts(date, utc = false) {
+  return utc
+    ? { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), weekday: date.getUTCDay() }
+    : { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate(), weekday: date.getDay() };
 }
-function holidaysKnownFor(date) {
-  return holidayDates.some(key => key.startsWith(date.getFullYear() + "-"));
+function dateKey(date, utc = false) {
+  const { year, month, day } = scheduleDateParts(date, utc);
+  return year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
 }
-function hoursForDate(shop, date, weekend) {
+function holidaysKnownFor(date, utc = false) {
+  return holidayDates.some(key => key.startsWith(scheduleDateParts(date, utc).year + "-"));
+}
+function previousScheduleDate(date, utc = false) {
+  const previous = new Date(date);
+  if (utc) previous.setUTCDate(date.getUTCDate() - 1);
+  else previous.setDate(date.getDate() - 1);
+  return previous;
+}
+function registeredHoursForDate(shop, date, utc = false) {
+  const { weekday } = scheduleDateParts(date, utc);
+  return hoursForDate(shop, date, weekday === 0 || weekday === 6 || holidayDates.includes(dateKey(date, utc)), utc);
+}
+function hoursForDate(shop, date, weekend, utc = false) {
   if (shop.hoursPeriods) {
-    const day = dateKey(date);
+    const day = dateKey(date, utc);
     const period = shop.hoursPeriods.find(({ startDate, endDate }) => startDate <= day && day <= endDate);
     if (period) return period.hours;
   }
-  const month = date.getMonth() + 1;
+  const { month, weekday } = scheduleDateParts(date, utc);
   return ([12,1,2].includes(month) && (weekend ? shop.winterHoursWeekend : shop.winterHoursWeekday)) ||
     ([12,1,2].includes(month) && shop.winterHours) ||
     ([4,5,6,7,8,9,10,11].includes(month) && weekend && shop.springToAutumnWeekendHours) ||
-    shop.hoursByDay?.[date.getDay()] || (weekend ? shop.hoursWeekend || shop.hours : shop.hoursWeekday || shop.hours);
+    shop.hoursByDay?.[weekday] || (weekend ? shop.hoursWeekend || shop.hours : shop.hoursWeekday || shop.hours);
 }
-function scheduleForDate(shop, date) {
-  const day = date.getDay(), month = date.getMonth() + 1;
-  const previous = new Date(date); previous.setDate(date.getDate() - 1);
-  if (!holidaysKnownFor(date) || (shop.closedAfterHoliday && !holidaysKnownFor(previous)))
+function scheduleForDate(shop, date, utc = false) {
+  const { weekday: day, month, day: monthDay } = scheduleDateParts(date, utc);
+  const previous = previousScheduleDate(date, utc);
+  if (!holidaysKnownFor(date, utc) || (shop.closedAfterHoliday && !holidaysKnownFor(previous, utc)))
     return { status: "unknown", label: "判定できません" };
-  const holiday = holidayDates.includes(dateKey(date));
-  if (shop.closedAfterHoliday && holidayDates.includes(dateKey(previous)) && shop.closedDays?.includes(previous.getDay()))
+  const holiday = holidayDates.includes(dateKey(date, utc));
+  if (shop.closedAfterHoliday && holidayDates.includes(dateKey(previous, utc)) &&
+      shop.closedDays?.includes(scheduleDateParts(previous, utc).weekday))
     return { status: "closed", label: "定休日" };
   if (shop.closedDays?.includes(day) && !holiday) return { status: "closed", label: "定休日" };
   if (shop.winterClosedDays?.includes(day) && [12,1,2,3].includes(month) && !holiday) return { status: "closed", label: "定休日" };
-  if (shop.firstWeekdayClosed === day && date.getDate() <= 7 && !holiday) return { status: "closed", label: "定休日" };
+  if (shop.firstWeekdayClosed === day && monthDay <= 7 && !holiday) return { status: "closed", label: "定休日" };
   const weekend = day === 0 || day === 6 || holiday;
-  const hours = hoursForDate(shop, date, weekend);
+  const hours = hoursForDate(shop, date, weekend, utc);
   return typeof hours === "string" ? { status: "possible", hours } : { status: "unknown", label: "営業時間不明" };
 }
 function hoursMatch(hours, minutes, previousDay = false) {
@@ -114,20 +131,20 @@ function hoursMatch(hours, minutes, previousDay = false) {
     return end <= start ? minutes >= start : minutes >= start && minutes < end;
   });
 }
-function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false, closureDate = date) {
+function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false, closureDate = date, utc = false) {
   const closure = getShopClosure(shop.id, closureDate);
   if (closure) return { status: "closed", label: closure.label, closure };
   if (!date || Number.isNaN(date.getTime())) return { status: "unknown", label: "訪問日を決めてから営業情報をご確認ください" };
-  const today = scheduleForDate(shop, date);
+  const today = scheduleForDate(shop, date, utc);
   const hasClosedDays = Array.isArray(shop.closedDays) || shop.firstWeekdayClosed !== undefined || Array.isArray(shop.winterClosedDays);
   const possible = hours => requireClosedDays && !hasClosedDays
     ? { status: "unknown", label: "判定できません" }
     : { status: "possible", label: "営業時間内" };
   if (!checkTime) return today.status === "possible" ? (requireClosedDays && !hasClosedDays ? possible(today.hours) : { status: "possible", label: "営業時間：" + today.hours + "" }) : today;
-  const minutes = date.getHours()*60 + date.getMinutes();
+  const minutes = utc ? date.getUTCHours() * 60 + date.getUTCMinutes() : date.getHours() * 60 + date.getMinutes();
   if (hoursMatch(today.hours, minutes)) return possible(today.hours);
-  const previous = new Date(date); previous.setDate(date.getDate() - 1);
-  const yesterday = scheduleForDate(shop, previous);
+  const previous = previousScheduleDate(date, utc);
+  const yesterday = scheduleForDate(shop, previous, utc);
   if (hoursMatch(yesterday.hours, minutes, true)) return possible(yesterday.hours);
   if (today.status === "unknown" || yesterday.status === "unknown") return { status: "unknown", label: today.label === "営業時間不明" ? "営業時間不明" : "判定できません" };
   return { status: "closed", label: today.status === "closed" ? today.label : "営業時間外" };
@@ -140,7 +157,6 @@ function refreshHours() {
     holidayState === "failed" ? "祝日情報を取得できませんでした。祝日の営業や振替休業を正しく表示できない場合があります。" :
     holidaysKnownFor(new Date()) ? "営業時間の判定には祝日も考慮しています。" : "今年の祝日情報を確認できないため、判定できません。";
   const now = new Date();
-  const weekend = now.getDay() === 0 || now.getDay() === 6 || holidayDates.includes(dateKey(now));
   shopCards.forEach(({ shop, status, hours, regularClosure, closure }) => {
     const info = shopHoursStatus(shop, now);
     status.textContent = info.label;
@@ -148,7 +164,7 @@ function refreshHours() {
     const relocating = info.closure?.type === "relocation";
     hours.parentElement.hidden = relocating;
     regularClosure.parentElement.hidden = relocating;
-    const registeredHours = hoursForDate(shop, now, weekend);
+    const registeredHours = registeredHoursForDate(shop, now);
     hours.textContent = registeredHours
       ? registeredHours.split(",").map(range => range.replace("-", "～")).join(" / ")
       : "登録なし";

@@ -1,17 +1,21 @@
-
-
-
 const diagnosisButton = document.getElementById("start-diagnosis");
 const diagnosisPanel = document.getElementById("diagnosis-panel");
-
-
-let currentQuestion = 0;
-const diagnosisAnswers = [];
-let selectedQuestions = [];
-const previousQuestionKey = "kitakata-ramen-previous-questions";
+const diagnosisProfileKey = "kitakata-ramen-diagnosis-profile-v1";
 
 let visitTiming = null;
 let selectedTodayPeriod = null;
+let selectedTomorrowDate = null;
+let selectedTomorrowSlot = "";
+let laterVisitDay = "";
+let laterVisitSlot = "";
+let diagnosisProfile = readDiagnosisProfile();
+let profileDraft;
+let profileReturn;
+let profileSaveFailed = false;
+let canReturnToProfile = false;
+let diagnosisPurpose = null;
+let diagnosisConditions = new Set();
+const shownDiagnosisShops = new Set();
 const korakuenShopIds = new Set([92, 93]);
 let rouletteTimer = null;
 let rouletteGeneration = 0;
@@ -30,7 +34,86 @@ function appendHoursNotice() {
   diagnosisPanel.append(notice);
 }
 
+function readDiagnosisProfile() {
+  try {
+    const profile = JSON.parse(localStorage.getItem(diagnosisProfileKey));
+    if (profile && Object.keys(diagnosisProfileQuestions).every(key =>
+      profile[key] === null || Object.hasOwn(diagnosisProfileQuestions[key].options, profile[key])
+    )) return { visits: profile.visits, ramen: profile.ramen };
+  } catch { /* 端末の保存が利用できない場合も診断を続ける */ }
+  return null;
+}
 
+function saveDiagnosisProfile() {
+  diagnosisProfile = { ...profileDraft };
+  profileSaveFailed = false;
+  try {
+    localStorage.setItem(diagnosisProfileKey, JSON.stringify(diagnosisProfile));
+  } catch {
+    profileSaveFailed = true;
+  }
+}
+
+function focusDiagnosisHeading() {
+  const heading = diagnosisPanel.querySelector("h2");
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+function renderDiagnosisStep(html) {
+  window.ramenDawnNote?.unmount();
+  cancelRoulette();
+  diagnosisPanel.hidden = false;
+  diagnosisPanel.innerHTML = html;
+  focusDiagnosisHeading();
+}
+
+function startDiagnosisProfile(returnToTiming) {
+  if (returnToTiming) canReturnToProfile = false;
+  profileDraft = {
+    visits: diagnosisProfile?.visits ?? null,
+    ramen: diagnosisProfile?.ramen ?? null,
+  };
+  profileReturn = returnToTiming;
+  showDiagnosisProfileQuestion("visits");
+}
+
+function showDiagnosisProfileQuestion(key) {
+  const question = diagnosisProfileQuestions[key];
+  const first = key === "visits";
+  const step = first ? 1 : 2;
+  const back = first ? "cancel-profile" : "profile-visits";
+  renderDiagnosisStep(
+    '<h2>' + question.title + '</h2>' +
+    (!profileReturn ? '<p class="diagnosis-note">あなたに合ったお店をご紹介するため、初回だけ2つの質問をします。</p>' : '') +
+    '<div class="diagnosis-progress"><span>質問 ' + step + '/2</span>' +
+    '<progress aria-label="初回質問の進み具合" value="' + step + '" max="2"></progress></div>' +
+    '<div class="diagnosis-options">' +
+    Object.entries(question.options).map(([value, label]) =>
+      '<button type="button" data-diagnosis-action="' + key + '" data-diagnosis-value="' + value +
+      '" aria-pressed="' + (profileDraft[key] === value) + '">' + label + '</button>'
+    ).join("") + '</div>' +
+    '<div class="diagnosis-actions">' +
+    '<button type="button" data-diagnosis-action="' + key + '">この質問に答えずに進む</button>' +
+    (first && !profileReturn ?
+      '<button type="button" data-diagnosis-action="skip-profile">2つの質問を省略して診断へ進む</button>' : "") +
+    (!first || profileReturn ?
+      '<button type="button" data-diagnosis-action="' + back + '">一つ前に戻る</button>' : "") +
+    '</div><p class="diagnosis-note">回答はこの端末に保存されます。あとから変更できます。</p>'
+  );
+}
+
+function updateDiagnosisProfile(key, value) {
+  profileDraft[key] = Object.hasOwn(diagnosisProfileQuestions[key].options, value) ? value : null;
+  if (key === "visits") {
+    showDiagnosisProfileQuestion("ramen");
+    return;
+  }
+  saveDiagnosisProfile();
+  canReturnToProfile = !profileReturn;
+  showVisitTimingQuestion();
+}
 
 const todayVisitPeriods = {
   "today-lunch": { start: 12, end: 15 },
@@ -39,177 +122,270 @@ const todayVisitPeriods = {
 };
 
 function showVisitTimingQuestion() {
-  window.ramenDawnNote?.unmount();
-  cancelRoulette();
   selectedTodayPeriod = null;
-  const hour = new Date().getHours();
-
-  diagnosisPanel.hidden = false;
-  diagnosisPanel.innerHTML = `
-    <h2>🍜 いつラーメンを食べに行きますか？</h2>
-    <button type="button" data-visit-timing="now">今から食べに行く</button>
-    ${hour < todayVisitPeriods["today-lunch"].end ? '<button type="button" data-visit-timing="today-lunch">☀️ 今日の昼</button>' : ''}
-    ${hour < todayVisitPeriods["today-evening"].end ? '<button type="button" data-visit-timing="today-evening">🌆 今日の夕方</button>' : ''}
-    ${hour < todayVisitPeriods["today-night"].end ? '<button type="button" data-visit-timing="today-night">🌙 今日の夜</button>' : ''}
-    <button type="button" data-visit-timing="tomorrow">明日</button>
-    <span class="diagnosis-later-row">
-      <button type="button" data-visit-timing="later">別の日</button>
-      <span id="diagnosis-dawn-note" class="diagnosis-dawn-note" role="status" aria-live="polite" aria-atomic="true" hidden></span>
-    </span>
-  `;
-  window.ramenDawnNote?.mount(document.getElementById('diagnosis-dawn-note'));
+  selectedTomorrowDate = null;
+  const hour = diagnosisJapanClock(new Date()).getUTCHours();
+  renderDiagnosisStep([
+    '<h2>🍜 いつラーメンを食べに行きますか？</h2>',
+    '<div class="diagnosis-options">',
+    '<button type="button" data-visit-timing="now">今から食べに行く</button>',
+    hour < todayVisitPeriods["today-lunch"].end ? '<button type="button" data-visit-timing="today-lunch">☀️ 今日の昼</button>' : '',
+    hour < todayVisitPeriods["today-evening"].end ? '<button type="button" data-visit-timing="today-evening">🌆 今日の夕方</button>' : '',
+    hour < todayVisitPeriods["today-night"].end ? '<button type="button" data-visit-timing="today-night">🌙 今日の夜</button>' : '',
+    '<button type="button" data-visit-timing="tomorrow">明日</button>',
+    '<span class="diagnosis-later-row"><button type="button" data-visit-timing="later">別の日</button>',
+    '<span id="diagnosis-dawn-note" class="diagnosis-dawn-note" role="status" aria-live="polite" aria-atomic="true" hidden></span></span>',
+    '</div>',
+    '<div class="diagnosis-actions"><button type="button" data-diagnosis-action="profile">初回の回答を変更する</button>' +
+    (canReturnToProfile ? '<button type="button" data-diagnosis-action="profile-ramen">一つ前に戻る</button>' : '') + '</div>',
+    profileSaveFailed ? '<p class="diagnosis-note" role="status">端末に保存できなかったため、このページを開いている間だけ回答を使います。</p>' : '',
+  ].join(""));
+  window.ramenDawnNote?.mount(document.getElementById("diagnosis-dawn-note"));
 }
 
 function ensureVisitTimingAvailable() {
   const period = todayVisitPeriods[visitTiming];
   if (!period || (selectedTodayPeriod?.timing === visitTiming && new Date() < selectedTodayPeriod.end)) return true;
   visitTiming = null;
-  currentQuestion = 0;
-  diagnosisAnswers.length = 0;
   showVisitTimingQuestion();
-  const notice = document.createElement("p");
-  notice.setAttribute("role", "status");
-  notice.textContent = "選択した時間帯が終了しました。訪問日時を選び直してください。";
-  diagnosisPanel.append(notice);
+  appendDiagnosisText("選んだ時間帯が過ぎました。いつ食べに行くか、もう一度お選びください。", "status");
   return false;
 }
 
+const diagnosisVisitSlots = {
+  morning: { hour: 7, label: "🌅 朝ラー（7時）" },
+  lunch: { hour: 12, label: "☀️ 昼（12時）" },
+  evening: { hour: 17, label: "🌆 夕方（17時）" },
+  night: { hour: 19, label: "🌙 夜（19時）" },
+};
 
-
-function pickDiagnosisQuestions() {
-  const previousIds = readStoredArray(previousQuestionKey);
-  const normal = diagnosisQuestions.filter(
-  q => q.enabled &&
-    q.category !== "honest" &&
-    (!q.daytimeOnly || !["today-evening", "today-night", "tomorrow-evening", "tomorrow-night"].includes(visitTiming))
-);
-  const honest = diagnosisQuestions.filter(
-  q => q.enabled &&
-    q.category === "honest" &&
-    (!q.daytimeOnly || !["today-evening", "today-night", "tomorrow-evening", "tomorrow-night"].includes(visitTiming))
-);
-
-  const shuffled = [...normal].sort((a, b) => {
-  const aUsed = previousIds.includes(a.id) ? 1 : 0;
-  const bUsed = previousIds.includes(b.id) ? 1 : 0;
-  return aUsed - bUsed || Math.random() - 0.5;
-});
-  const selected = shuffled.slice(0, 3);
-
-  if (honest.length > 0 && Math.random() < 0.3) {
-    const special = honest[Math.floor(Math.random() * honest.length)];
-
-    if (selected.length === 3) {
-      selected[2] = special;
-    } else {
-      selected.push(special);
-    }
-  }
-
-  
-const result = selected.sort(() => Math.random() - 0.5);
-
-writeStoredArray(previousQuestionKey, result.map(q => q.id));
-
-return result;
-
+function diagnosisJapanClock(date) {
+  // 診断では実際の時刻を保持し、営業時間との比較にだけ日本の暦・時刻を使う。
+  return new Date(date.getTime() + 9 * 60 * 60 * 1000);
 }
 
+function tomorrowDiagnosisDay(now = new Date()) {
+  const day = diagnosisJapanClock(now);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return dateKey(day, true);
+}
 
+function diagnosisVisitInstant(day, hour) {
+  return new Date(day + "T" + String(hour).padStart(2, "0") + ":00:00+09:00");
+}
 
-function showDiagnosisQuestion() {
-  window.ramenDawnNote?.unmount();
-  cancelRoulette();
-  const item = selectedQuestions[currentQuestion];
+function showTomorrowTimingQuestion() {
+  renderDiagnosisStep(
+    '<h2>🍜 明日はいつ食べに行きますか？</h2><div class="diagnosis-options">' +
+    Object.entries(diagnosisVisitSlots).map(([key, slot]) =>
+      '<button type="button" data-visit-timing="tomorrow-' + key + '" aria-pressed="' +
+      (selectedTomorrowSlot === key) + '">' + slot.label + '</button>'
+    ).join("") +
+    '</div><div class="diagnosis-actions"><button type="button" data-diagnosis-action="timing">一つ前に戻る</button></div>'
+  );
+}
 
-  diagnosisPanel.hidden = false;
-  diagnosisPanel.innerHTML = `
-    <h2>🍜 あなたにおすすめの一杯を診断</h2>
-    <p>第${currentQuestion + 1}問：${item.question}</p>
-    ${item.options
-      .map((option, index) => `<button type="button" data-answer="${index}">${option}</button>`)
-      .join("")}
-  `;
+function showLaterTimingQuestion() {
+  const min = tomorrowDiagnosisDay();
+  if (laterVisitDay < min) laterVisitDay = "";
+  renderDiagnosisStep(
+    '<h2>別の日はいつ食べに行きますか？</h2>' +
+    '<p class="diagnosis-note">翌日以降の来店希望日時をお選びください（日本時間）。</p>' +
+    '<form id="diagnosis-later-form"><div class="diagnosis-calendar">' +
+    '<label>来店希望日 <input type="date" name="day" min="' + min + '" value="' + laterVisitDay + '" required></label>' +
+    '<label>来店希望時刻 <select name="slot" required><option value="">選んでください</option>' +
+    Object.entries(diagnosisVisitSlots).map(([key, slot]) =>
+      '<option value="' + key + '"' + (laterVisitSlot === key ? " selected" : "") + '>' + slot.label + '</option>'
+    ).join("") + '</select></label></div>' +
+    '<div class="diagnosis-options"><button type="submit">この日時で進む</button></div></form>' +
+    '<div class="diagnosis-actions"><button type="button" data-visit-timing="undecided">まだ日時が決まっていない</button>' +
+    '<button type="button" data-diagnosis-action="timing">一つ前に戻る</button></div>'
+  );
+}
+
+function validLaterDiagnosisDay(day) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= tomorrowDiagnosisDay() &&
+    dateKey(diagnosisJapanClock(diagnosisVisitInstant(day, 0)), true) === day;
+}
+
+diagnosisPanel.addEventListener("submit", event => {
+  if (event.target.id !== "diagnosis-later-form") return;
+  event.preventDefault();
+  const { day, slot } = event.target.elements;
+  if (!validLaterDiagnosisDay(day.value) || !Object.hasOwn(diagnosisVisitSlots, slot.value)) {
+    appendDiagnosisText("翌日以降の日付と、来店希望時刻をお選びください。", "status");
+    return;
+  }
+  laterVisitDay = day.value;
+  laterVisitSlot = slot.value;
+  visitTiming = "later-dated";
+  showDiagnosisPurposeQuestion();
+});
+
+diagnosisPanel.addEventListener("change", event => {
+  const field = event.target;
+  if (field.form?.id !== "diagnosis-later-form") return;
+  if (field.name === "day") laterVisitDay = validLaterDiagnosisDay(field.value) ? field.value : "";
+  if (field.name === "slot") laterVisitSlot = Object.hasOwn(diagnosisVisitSlots, field.value) ? field.value : "";
+});
+
+function showDiagnosisPurposeQuestion() {
+  renderDiagnosisStep(
+    '<h2>どんなお店をお探しですか？</h2>' +
+    '<details class="diagnosis-conditions"' + (diagnosisConditions.size ? ' open' : '') +
+    '><summary>お店選びの希望条件（任意）</summary><p class="diagnosis-note">当てはまるものをお選びください。複数選べます。</p>' +
+    Object.entries(diagnosisConditionLabels).map(([value, label]) =>
+      '<label><input type="checkbox" data-diagnosis-condition="' + value + '"' +
+      (diagnosisConditions.has(value) ? " checked" : "") + '><span>' + label + '</span></label>'
+    ).join("") +
+    '<p>待ち時間や同伴の条件は、お店によってはわからないことがあります。</p></details>' +
+    '<div class="diagnosis-options">' +
+    Object.entries(diagnosisPurposes).map(([value, label]) =>
+      '<button type="button" data-diagnosis-action="purpose" data-diagnosis-value="' + value +
+      '" aria-pressed="' + (diagnosisPurpose === value) + '">' + label + '</button>'
+    ).join("") + '</div>' +
+    '<div class="diagnosis-actions"><button type="button" data-diagnosis-action="back-from-purpose">一つ前に戻る</button></div>'
+  );
 }
 
 diagnosisButton.addEventListener("click", () => {
-  trackUsage('diagnosis_start');
-  currentQuestion = 0;
+  trackUsage("diagnosis_start");
   visitTiming = null;
-  diagnosisAnswers.length = 0;
-  
-showVisitTimingQuestion();
-
+  diagnosisPurpose = null;
+  diagnosisConditions.clear();
+  selectedTomorrowSlot = "";
+  laterVisitDay = "";
+  laterVisitSlot = "";
+  shownDiagnosisShops.clear();
+  canReturnToProfile = false;
+  if (diagnosisProfile) showVisitTimingQuestion();
+  else startDiagnosisProfile(false);
 });
 
-
-diagnosisPanel.addEventListener("click", (event) => {
+diagnosisPanel.addEventListener("click", event => {
   const button = event.target.closest("button[data-visit-timing]");
   if (!button) return;
 
   visitTiming = button.dataset.visitTiming;
   selectedTodayPeriod = null;
+  selectedTomorrowDate = null;
+  if (visitTiming.startsWith("tomorrow-")) {
+    selectedTomorrowDate = tomorrowDiagnosisDay();
+    selectedTomorrowSlot = visitTiming.slice(9);
+  }
   const period = todayVisitPeriods[visitTiming];
   if (period) {
     const selectedAt = new Date();
-    const start = new Date(selectedAt);
-    const end = new Date(selectedAt);
-    start.setHours(period.start, 0, 0, 0);
-    end.setHours(period.end, 0, 0, 0);
-    selectedTodayPeriod = { timing: visitTiming, targetDate: dateKey(selectedAt), start, end };
+    const targetDate = closureDateKey(selectedAt);
+    const start = diagnosisVisitInstant(targetDate, period.start);
+    const end = diagnosisVisitInstant(targetDate, period.end);
+    selectedTodayPeriod = { timing: visitTiming, targetDate, start, end };
   }
   if (!ensureVisitTimingAvailable()) return;
-
-  if (visitTiming === "tomorrow") {
-    window.ramenDawnNote?.unmount();
-    cancelRoulette();
-    diagnosisPanel.innerHTML = `
-      <h2>🍜 明日はいつ食べに行きますか？</h2>
-      <button type="button" data-visit-timing="tomorrow-lunch">☀️ 昼（12時）</button>
-      <button type="button" data-visit-timing="tomorrow-evening">🌇 夕方（17時）</button>
-      <button type="button" data-visit-timing="tomorrow-night">🌙 夜（19時）</button>
-    `;
-    return;
-  }
-
-  currentQuestion = 0;
-  diagnosisAnswers.length = 0;
-  selectedQuestions = pickDiagnosisQuestions();
-  showDiagnosisQuestion();
+  if (visitTiming === "tomorrow") showTomorrowTimingQuestion();
+  else if (visitTiming === "later") showLaterTimingQuestion();
+  else showDiagnosisPurposeQuestion();
 });
 
-
-diagnosisPanel.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-answer]");
+diagnosisPanel.addEventListener("click", event => {
+  const button = event.target.closest("button[data-diagnosis-action]");
   if (!button) return;
-  if (!ensureVisitTimingAvailable()) return;
-
-  const selectedIndex = Number(button.dataset.answer);
-  diagnosisAnswers.push(selectedQuestions[currentQuestion].options[selectedIndex]);
-  if (diagnosisAnswers.includes("はい、バレました😂")) {
-  finishDiagnosis(pickRecommendedRamenShop());
-  return;
-}
-  currentQuestion++;
-
-  if (currentQuestion < selectedQuestions.length) {
-    showDiagnosisQuestion();
-  } else {
-
-const shop = pickRecommendedRamenShop();
-
-finishDiagnosis(shop);
-
+  const { diagnosisAction: action, diagnosisValue: value } = button.dataset;
+  switch (action) {
+    case "profile":
+      startDiagnosisProfile(true);
+      break;
+    case "profile-ramen":
+      showDiagnosisProfileQuestion("ramen");
+      break;
+    case "profile-visits":
+      showDiagnosisProfileQuestion("visits");
+      break;
+    case "skip-profile":
+      canReturnToProfile = false;
+      profileDraft = { visits: null, ramen: null };
+      saveDiagnosisProfile();
+      showVisitTimingQuestion();
+      break;
+    case "visits":
+    case "ramen":
+      updateDiagnosisProfile(action, value);
+      break;
+    case "back-from-purpose":
+      if (visitTiming?.startsWith("tomorrow-")) {
+        visitTiming = "tomorrow";
+        showTomorrowTimingQuestion();
+        break;
+      }
+      if (visitTiming === "later-dated" || visitTiming === "undecided") {
+        visitTiming = "later";
+        showLaterTimingQuestion();
+        break;
+      }
+      visitTiming = null;
+      showVisitTimingQuestion();
+      break;
+    case "timing":
+    case "cancel-profile":
+      visitTiming = null;
+      showVisitTimingQuestion();
+      break;
+    case "purpose":
+      if (!Object.hasOwn(diagnosisPurposes, value) || !ensureVisitTimingAvailable()) return;
+      diagnosisPurpose = value;
+      shownDiagnosisShops.clear();
+      finishDiagnosis(pickRecommendedRamenShop());
+      break;
   }
+});
+
+diagnosisPanel.addEventListener("change", event => {
+  const condition = event.target.dataset?.diagnosisCondition;
+  if (!Object.hasOwn(diagnosisConditionLabels, condition)) return;
+  if (event.target.checked) diagnosisConditions.add(condition);
+  else diagnosisConditions.delete(condition);
 });
 
 // 日時・季節・深夜の判定は本体と共通。診断は定休日未登録を要確認とする。
 function diagnosisShopStatus(shop, date, checkTime = false, closureDate = date) {
-  return shopHoursStatus(shop, date, checkTime, true, closureDate);
+  return shopHoursStatus(shop, date && diagnosisJapanClock(date), checkTime, true, closureDate, true);
 }
 
 const diagnosisNearbyNames = ["食堂 松", "喜多方ラーメン専門店 喜鈴 喜多方店", "会津田舎家", "葵飯店", "喜多屋", "ラーメン酒場 ばってん", "麺や玄", "ラーメンSHOPくるくる軒"];
 const diagnosisRelatedNames = ["ラーメンうめ八", "香福"];
+
+const DIAGNOSIS_HOURS_NOTICE = "営業時間内でも、混雑状況によっては入店までお待ちいただく場合があります。待ち時間や空席状況はわかりません。臨時休業や売り切れにより、営業状況が異なる場合があります。";
+const diagnosisOpeningMessages = {
+  now: "現在、営業時間内です。",
+  "today-lunch": "今日のお昼は営業予定です。",
+  "today-evening": "今日の夕方は営業予定です。",
+  "today-night": "今日の夜は営業予定です。",
+};
+
+function diagnosisOpeningMessage(info, date, timing = visitTiming) {
+  if (info?.closure) {
+    const today = !date || Number.isNaN(date.getTime()) || closureDateKey(date) === closureDateKey(new Date());
+    if (info.closure.type === "winter") {
+      return today ? "現在、冬季休業中です。" : "ご希望の日は冬季休業の予定です。";
+    }
+    if (info.closure.type === "relocation") {
+      return today ? "移転準備中です。営業再開日は未定です。" :
+        "移転準備中のため、ご希望の日の営業予定はわかりません。";
+    }
+    if (info.closure.type === "long-term") {
+      return today ? "現在、長期休業中です。" : "ご希望の日は長期休業の予定です。";
+    }
+    return today ? "本日は臨時休業です。" : "ご希望の日は臨時休業の予定です。";
+  }
+  if (!date) return "来店日が決まったら、営業時間をご確認ください。";
+  if (info?.status === "possible") {
+    return diagnosisOpeningMessages[timing] ?? "ご希望の日時は営業予定です。";
+  }
+  if (info?.status === "closed") {
+    return info.label === "定休日" ? "ご希望の日は定休日です。" : "ご希望の時間は営業時間外です。";
+  }
+  return "営業予定を確認できませんでした。";
+}
 
 function showDiagnosisAlternatives(kind) {
   window.ramenDawnNote?.unmount();
@@ -218,176 +394,323 @@ function showDiagnosisAlternatives(kind) {
   const closureDate = getDiagnosisClosureDate();
   const names = kind === "nearby" ? diagnosisNearbyNames : diagnosisRelatedNames;
   const eligible = getDiagnosisCandidates(closureDate);
-  const matches = names.map((name) => eligible.find((shop) => shop.name === name)).filter(Boolean);
-  const checkTime = visitTiming === "now" || visitTiming?.startsWith("today-") || visitTiming?.startsWith("tomorrow-");
-  const checked = matches.map((shop) => ({ shop, info: diagnosisShopStatus(shop, date, checkTime, closureDate) }));
-  const unknown = checked.filter(({ info }) => info.status === "unknown");
-  const available = checked.filter(({ info }) => info.status === "possible");
-  const closed = checked.filter(({ info }) => info.status === "closed");
-  const heading = kind === "nearby" ? "🍜 坂内の近くにあるお店" : "🤝 坂内ゆかりのお店";
+  const matches = names.map(name => eligible.find(shop => shop.name === name)).filter(Boolean);
+  const checked = matches.map(shop => ({ shop, info: diagnosisShopStatus(shop, date, Boolean(date), closureDate) }));
+  const heading = kind === "nearby" ? "坂内食堂の近くにあるお店" : "坂内食堂ゆかりのお店";
   diagnosisPanel.replaceChildren();
-  appendHoursNotice();
-  const h2 = document.createElement("h2"); h2.textContent = heading; diagnosisPanel.append(h2);
-  const intro = document.createElement("p");
-  intro.textContent = "指定日時の営業時間・定休日による判定結果です。";
-  diagnosisPanel.append(intro);
-  const addGroup = (title, list) => {
-    if (!list.length) return;
-    const h3 = document.createElement("h3"); h3.textContent = title; diagnosisPanel.append(h3);
-    const ul = document.createElement("ul");
-    list.forEach(({ shop, info }) => {
-      const li = document.createElement("li");
-      li.textContent = `${shop.name} — ${info.label}`;
-      ul.append(li);
-    });
-    diagnosisPanel.append(ul);
-  };
+  const title = document.createElement("h2");
+  title.textContent = heading;
+  diagnosisPanel.append(title);
   if (!matches.length) {
-    const notice = document.createElement("p");
-    notice.textContent = "該当する店舗が見つかりませんでした。";
-    diagnosisPanel.append(notice);
+    appendDiagnosisText("ご案内できるお店が見つかりませんでした。条件を変えて探してみてください。", "status");
+  } else {
+    const groups = [
+      ["possible", "ご希望の時間に営業予定のお店"],
+      ["unknown", "営業予定がわからないお店"],
+      ["closed", "定休日・営業時間外のお店"],
+    ];
+    for (const [state, label] of groups) {
+      const shops = checked.filter(({ info }) => info.status === state);
+      if (!shops.length) continue;
+      const groupTitle = document.createElement("h3");
+      groupTitle.textContent = label;
+      const list = document.createElement("ul");
+      for (const { shop, info } of shops) {
+        const item = document.createElement("li");
+        item.textContent = shop.name + " — " + diagnosisOpeningMessage(info, date);
+        list.append(item);
+      }
+      diagnosisPanel.append(groupTitle, list);
+    }
   }
-  addGroup("営業時間内", available);
-  addGroup("判定できません", unknown);
-  addGroup("定休日・営業時間外", closed);
   if (kind === "related") {
-    const note = document.createElement("p");
-    note.textContent = "番外編：会津若松市の『坂新』も坂内ゆかりのお店です（95店舗の対象外のため、営業状況は別途ご確認ください）。";
-    diagnosisPanel.append(note);
+    appendDiagnosisText("会津若松市の「坂新」も坂内食堂ゆかりのお店です。足を延ばす場合は、営業時間をご確認ください。");
   }
   const back = document.createElement("button");
-  back.type = "button"; back.dataset.diagnosisBack = "1"; back.textContent = "← 坂内の案内に戻る";
+  back.type = "button";
+  back.dataset.diagnosisBack = "1";
+  back.textContent = "坂内食堂の案内に戻る";
   diagnosisPanel.append(back);
+  appendDiagnosisText(DIAGNOSIS_HOURS_NOTICE).className = "diagnosis-note";
+  focusDiagnosisHeading();
+}
+
+const diagnosisComments = {
+  bannai: "食べたいときに、食べたいお店で食べられる。それもまた、旅の幸運。",
+  morning: "朝からラーメン？ 喜多方では珍しくありません。",
+  classic: "喜多方ラーメンに王道はあれど、正解は一つにあらず。",
+  quick: "ラーメンは逃げません。売り切れることはありますが。",
+  queue: "行列を避けて入ってみたお店が、実は自分の好みに合っていた……なんてこともあります。",
+};
+
+function canShowDiagnosisComment(shop, date) {
+  if (!shop || shop.diagnosisClosed || shop.diagnosisUnknown || !date || Number.isNaN(date.getTime())) {
+    return false;
+  }
+  return diagnosisShopStatus(shop, date, true, getDiagnosisClosureDate()).status === "possible";
+}
+
+function chooseDiagnosisComment(shop) {
+  const date = getVisitDate();
+  if (!canShowDiagnosisComment(shop, date)) return null;
+
+  const candidates = [];
+  if (diagnosisConditions.has("queue")) candidates.push(diagnosisComments.queue);
+  if (diagnosisPurpose === "bannai" && shop.id === 14) candidates.push(diagnosisComments.bannai);
+  if (diagnosisPurpose === "classic") candidates.push(diagnosisComments.classic);
+  if (diagnosisPurpose === "quick") candidates.push(diagnosisComments.quick);
+
+  const hour = diagnosisJapanClock(date).getUTCHours();
+  if (!candidates.length && hour >= 4 && hour < 10) candidates.push(diagnosisComments.morning);
+  if (!candidates.length || Math.random() >= 0.3) return null;
+  if (candidates.length === 1) return candidates[0];
+  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 let lastDiagnosisShop = null;
+let lastDiagnosisComment = null;
+
+function appendDiagnosisText(text, role) {
+  const paragraph = document.createElement("p");
+  if (role) paragraph.setAttribute("role", role);
+  paragraph.textContent = text;
+  diagnosisPanel.append(paragraph);
+  return paragraph;
+}
+
 function finishDiagnosis(shop) {
-  showDiagnosisResult(shop);
-  trackUsage('diagnosis_result');
+  if (shop) {
+    shownDiagnosisShops.add(shop.id);
+    if (shop.diagnosisCompanion) shownDiagnosisShops.add(shop.diagnosisCompanion.id);
+  }
+  showDiagnosisResult(shop, { comment: chooseDiagnosisComment(shop) });
+  trackUsage("diagnosis_result");
 }
-function showDiagnosisResult(shop) {
-  window.ramenDawnNote?.unmount();
-  cancelRoulette();
-  if (shop && getShopClosure(shop.id, getDiagnosisClosureDate())) shop = null;
-  lastDiagnosisShop = shop;
-  diagnosisPanel.replaceChildren();
-  appendHoursNotice();
-if (!shop) {
-  const message = document.createElement("p");
-  message.textContent = "指定日時に営業時間内と判定された候補はありません。営業時間不明・判定できない店舗もあります。";
 
-  const retryButton = document.createElement("button");
-  retryButton.type = "button";
-  retryButton.textContent = "🔄 日時を選び直す";
-  retryButton.addEventListener("click", () => {
-    trackUsage('diagnosis_start');
-    visitTiming = null;
-    diagnosisAnswers.length = 0;
-    showVisitTimingQuestion();
-  });
-
-  diagnosisPanel.append(message, retryButton);
-  return;
-}  
-if (shop.diagnosisUnknown) {
-  const heading = document.createElement("h2");
-  heading.textContent = shop.name + "の営業状況";
-  const message = document.createElement("p");
-  message.setAttribute("role", "status");
-  message.textContent = "判定できません。指定日時の営業状況を確認できないため、通常のおすすめとしてはご案内できません。ご来店前に店舗の最新情報をご確認ください。";
-  const retryButton = document.createElement("button");
-  retryButton.type = "button";
-  retryButton.textContent = "🔄 日時を選び直す";
-  retryButton.addEventListener("click", () => {
-    trackUsage('diagnosis_start');
-    visitTiming = null;
-    diagnosisAnswers.length = 0;
-    showVisitTimingQuestion();
-  });
-  diagnosisPanel.append(heading, message, retryButton);
-  return;
+function restartDiagnosisConditions() {
+  canReturnToProfile = false;
+  trackUsage("diagnosis_start");
+  visitTiming = null;
+  shownDiagnosisShops.clear();
+  showVisitTimingQuestion();
 }
-const heading = document.createElement("h2"); heading.textContent = shop.name.includes("坂内") && diagnosisAnswers.includes("はい、バレました😂") ? "🍜 やっぱり坂内でしたね！（笑）" : 
-visitTiming?.startsWith("tomorrow")
-  ? "🍜 明日の一杯はこちらのお店で！"
-  : visitTiming === "later"
-    ? "🍜 次の一杯はこちらのお店で！"
-    : "🍜 今日の一杯はこちらのお店で！"
-;
-const intro = document.createElement("p"); intro.textContent = shop.name.includes("坂内") || shop.name.includes("ばんない") ? "🍜 そんなあなたには、やっぱり坂内食堂ですね！" : "今回ご紹介するお店は…";  const name = document.createElement("h3"); name.textContent = shop.name;
-diagnosisPanel.append(heading, ...(shop.name.includes("坂内") || shop.name.includes("ばんない") ? [] : [intro]), name);
-  if (shop.diagnosisClosed) {
-const p1 = document.createElement("p");
-p1.textContent = "指定日時は定休日または営業時間外です。";
-diagnosisPanel.append(p1);
-    [["nearby", "🍜 近くのお店を探す"], ["related", "🤝 ゆかりのお店を探す"], ["later", "📅 別の日に坂内へ"]].forEach(([value, label]) => {
-      const button = document.createElement("button"); button.type = "button";
-      button.dataset.diagnosisAlternative = value; button.textContent = label;
-      diagnosisPanel.append(button);
-    });
+
+function showAnotherDiagnosisShop() {
+  if (!ensureVisitTimingAvailable()) return;
+  const shop = pickRecommendedRamenShop({ another: true });
+  if (shop) finishDiagnosis(shop);
+  else showDiagnosisResult(null, { exhausted: true });
+}
+
+function diagnosisResultButton(label, onClick, extraClass = "") {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = ["diagnosis-result-action", extraClass].filter(Boolean).join(" ");
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  diagnosisPanel.append(button);
+}
+
+function appendDiagnosisConditionNotices() {
+  if (diagnosisPurpose === "quick" && !getVisitDate()) {
+    appendDiagnosisText("今から向かうなら、日時を「今から食べに行く」に変えてみてください。");
+  }
+  if (diagnosisConditions.has("children")) {
+    appendDiagnosisText("お子さま連れで利用できるかはわかりません。お出かけ前にお店へお尋ねください。");
+  }
+  if (diagnosisConditions.has("dog")) {
+    appendDiagnosisText("犬と一緒に入れるかはわかりません。お出かけ前にお店へお尋ねください。");
+  }
+}
+
+function formatDiagnosisHours(hours) {
+  return hours ? hours.replaceAll("-", "〜").replaceAll(",", " / ") : "わかりません";
+}
+
+function usualDiagnosisHours(shop) {
+  const lines = [];
+  const add = (label, hours) => {
+    if (hours) lines.push((label ? label + " " : "") + formatDiagnosisHours(hours));
+  };
+  if (shop.hoursByDay) {
+    for (const day of [1, 2, 3, 4, 5, 6, 0]) add(weekdayLabels[day] + "曜", shop.hoursByDay[day]);
+  } else if (shop.hoursWeekday || shop.hoursWeekend) {
+    add("平日", shop.hoursWeekday || shop.hours);
+    add("土日祝", shop.hoursWeekend || shop.hours);
   } else {
-const p = document.createElement("p");
-p.textContent = visitTiming === "later"
-  ? "来店日時を決めずに、お好みに合うお店をご紹介しています。ご来店前に店舗の営業時間・定休日をご確認ください。"
-  : "営業時間・定休日をもとにご紹介しています。実際の営業状況と異なる場合があります。";
-diagnosisPanel.append(p);  }
+    add("", shop.hours);
+  }
+  if (!lines.length) lines.push("通常の営業時間を確認できませんでした。");
+  add("冬季（12〜2月）", shop.winterHours);
+  add("冬季の平日（12〜2月）", shop.winterHoursWeekday);
+  add("冬季の土日祝（12〜2月）", shop.winterHoursWeekend);
+  add("4〜11月の土日祝", shop.springToAutumnWeekendHours);
+  const today = closureDateKey(new Date());
+  for (const { startDate, endDate, hours } of shop.hoursPeriods ?? []) {
+    if (endDate >= today) add(startDate + "〜" + endDate, hours);
+  }
+  return lines.join("\n");
 }
 
-diagnosisPanel.addEventListener("click", (event) => {
-  const alternative = event.target.closest("button[data-diagnosis-alternative]");
-  if (alternative) {
-   if (alternative.dataset.diagnosisAlternative === "later") {
+function diagnosisHoursDetails(shop, date, closure) {
+  if (!date || closure) return ["通常の営業時間", usualDiagnosisHours(shop)];
+  const localDate = diagnosisJapanClock(date);
+  let displayDate = localDate;
+  if (!Number.isNaN(localDate.getTime())) {
+    const schedule = scheduleForDate(shop, localDate, true);
+    const minutes = localDate.getUTCHours() * 60 + localDate.getUTCMinutes();
+    const previous = previousScheduleDate(localDate, true);
+    if (!hoursMatch(schedule.hours, minutes) &&
+        hoursMatch(scheduleForDate(shop, previous, true).hours, minutes, true)) displayDate = previous;
+  }
+  const label = displayDate === localDate ? "営業時間" : "営業時間（前日から続く営業）";
+  return [label, formatDiagnosisHours(registeredHoursForDate(shop, displayDate, true))];
+}
+
+function diagnosisVisitLabel(date) {
+  if (!date) return "別の日（日時未定）";
+  if (Number.isNaN(date.getTime())) return "日時を選び直してください";
+  if (visitTiming === "now") return "今から";
+  const localDate = diagnosisJapanClock(date);
+  const day = (localDate.getUTCMonth() + 1) + "月" + localDate.getUTCDate() + "日";
+  const period = { "today-lunch": "昼", "today-evening": "夕方", "today-night": "夜" }[visitTiming];
+  return day + " " + (period ?? localDate.getUTCHours() + ":00");
+}
+
+function appendDiagnosisShopDetails(shop, date, closureDate) {
+  const name = document.createElement("h3");
+  name.className = "diagnosis-shop-name";
+  name.textContent = shop.name;
+  const details = document.createElement("dl");
+  details.className = "diagnosis-shop-details";
+  const info = diagnosisShopStatus(shop, date, Boolean(date), closureDate);
+  const regularClosure = regularClosureText(shop);
+  for (const [label, value] of [
+    ["希望日時", diagnosisVisitLabel(date)],
+    ["営業予定", diagnosisOpeningMessage(info, date)],
+    diagnosisHoursDetails(shop, date, info.closure),
+    ["定休日", regularClosure === "登録なし" ? "わかりません" : regularClosure],
+  ]) appendShopDetail(details, label, value);
+  diagnosisPanel.append(name, details);
+
+  const map = document.createElement("a");
+  map.className = "diagnosis-result-action diagnosis-map-action";
+  map.href = getShopMapUrl(shop);
+  map.target = "_blank";
+  map.rel = "noopener noreferrer";
+  map.textContent = "Googleマップで見る";
+  map.setAttribute("aria-label", shop.name + "をGoogleマップで見る");
+  map.addEventListener("click", () => trackUsage("map_click"));
+  diagnosisPanel.append(map);
+}
+
+function showDiagnosisResult(shop, { exhausted = false, comment = shop === lastDiagnosisShop ? lastDiagnosisComment : null } = {}) {
   window.ramenDawnNote?.unmount();
   cancelRoulette();
-  diagnosisPanel.innerHTML = `
-    <h2>📅 坂内食堂への訪問日を選ぶ</h2>
-    <p>訪問予定日を選択してください。</p>
-    <input type="date" id="bannai-visit-date">
-    <p>訪問予定時刻を選択してください。</p>
-<input type="time" id="bannai-visit-time">
-  `;
+  const closureDate = getDiagnosisClosureDate();
+  const closure = shop && getShopClosure(shop.id, closureDate);
+  if (closure && !shop.diagnosisClosure) shop = null;
+  lastDiagnosisShop = shop;
+  lastDiagnosisComment = comment && canShowDiagnosisComment(shop, getVisitDate()) ? comment : null;
+  diagnosisPanel.hidden = false;
+  diagnosisPanel.replaceChildren();
+  const heading = document.createElement("h2");
+  const needsGuidance = shop?.diagnosisUnknown || shop?.diagnosisClosed;
+  heading.textContent = needsGuidance ? shop.name + "の営業案内" :
+    shop ? "あなたにおすすめのお店" : "お店が見つかりませんでした";
+  diagnosisPanel.append(heading);
+
+  if (!shop) {
+    if (diagnosisPurpose === "quick" && !getVisitDate()) {
+      appendDiagnosisText("来店日時が決まっていないため、営業時間内のお店をご案内できません。", "status");
+    } else if (exhausted) {
+      appendDiagnosisText("同じ条件でご案内できるお店は、すべてご紹介しました。条件を変えて探してみてください。", "status");
+    } else if (diagnosisPurpose === "classic" || diagnosisPurpose === "local") {
+      appendDiagnosisText("ご希望に合うお店をご案内できませんでした。時間帯やお店選びの希望を変えてみてください。", "status");
     } else {
-      showDiagnosisAlternatives(alternative.dataset.diagnosisAlternative);
+      appendDiagnosisText("ご希望に合うお店をご案内できませんでした。日時を変えるか、気になるお店に営業時間をお尋ねください。", "status");
     }
+  } else {
+    const date = getVisitDate();
+    appendDiagnosisShopDetails(shop, date, closureDate);
+    if (shop.diagnosisCompanion && !getShopClosure(shop.diagnosisCompanion.id, closureDate)) {
+      appendDiagnosisShopDetails(shop.diagnosisCompanion, date, closureDate);
+    }
+    if (!needsGuidance && shop.diagnosisReason) {
+      const reason = document.createElement("h3");
+      reason.className = "diagnosis-reason-heading";
+      reason.textContent = "このお店をおすすめした理由";
+      diagnosisPanel.append(reason);
+      appendDiagnosisText(shop.diagnosisReason);
+    }
+    if (shop.diagnosisClosed) {
+      appendDiagnosisText("近くのお店や、坂内食堂ゆかりのお店も探せます。");
+      const alternatives = [
+        ["nearby", "近くのお店を探す"],
+        ["related", "ゆかりのお店を探す"],
+        ["later", "別の日の営業時間を調べる"],
+      ];
+      for (const [value, label] of alternatives) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.diagnosisAlternative = value;
+        button.textContent = label;
+        diagnosisPanel.append(button);
+      }
+    } else if (shop.diagnosisUnknown) {
+      appendDiagnosisText("お出かけ前に営業時間をお店へお尋ねいただくか、別のお店を探してみてください。");
+    }
+  }
+
+  appendDiagnosisConditionNotices();
+  if (lastDiagnosisComment) {
+    appendDiagnosisText("🌶️ ピリ辛コメント：" + lastDiagnosisComment).className = "diagnosis-comment";
+  }
+  if (shop) diagnosisResultButton("同じ条件で別のお店を探す", showAnotherDiagnosisShop);
+  diagnosisResultButton("条件を変更する", restartDiagnosisConditions, "diagnosis-secondary-action");
+  appendDiagnosisText(DIAGNOSIS_HOURS_NOTICE).className = "diagnosis-note";
+  focusDiagnosisHeading();
+}
+
+diagnosisPanel.addEventListener("click", event => {
+  const alternative = event.target.closest("button[data-diagnosis-alternative]");
+  if (!alternative) {
+    if (event.target.closest("button[data-diagnosis-back]")) showDiagnosisResult(lastDiagnosisShop);
     return;
   }
-  if (event.target.closest("button[data-diagnosis-back]")) showDiagnosisResult(lastDiagnosisShop);
+  const kind = alternative.dataset.diagnosisAlternative;
+  if (kind !== "later") {
+    showDiagnosisAlternatives(kind);
+    return;
+  }
+  renderDiagnosisStep([
+    '<h2>坂内食堂の営業時間を調べる</h2>',
+    '<div class="diagnosis-calendar">',
+    '<label>来店予定日 <input type="date" id="bannai-visit-date"></label>',
+    '<label>来店予定時刻（任意） <input type="time" id="bannai-visit-time"></label>',
+    '</div><p id="bannai-date-result" role="status" hidden></p>',
+    '<button type="button" data-diagnosis-back>坂内食堂の案内に戻る</button>',
+    '<p class="diagnosis-note">' + DIAGNOSIS_HOURS_NOTICE + '</p>',
+  ].join(""));
 });
-diagnosisPanel.addEventListener("change", (event) => {
-if (!["bannai-visit-date", "bannai-visit-time"].includes(event.target.id)) return;
-  const dateValue = diagnosisPanel.querySelector("#bannai-visit-date")?.value;
-const timeValue = diagnosisPanel.querySelector("#bannai-visit-time")?.value;
 
-if (!dateValue) return;
+diagnosisPanel.addEventListener("change", event => {
+  if (!["bannai-visit-date", "bannai-visit-time"].includes(event.target.id)) return;
+  const dateValue = diagnosisPanel.querySelector("#bannai-visit-date").value;
+  const timeValue = diagnosisPanel.querySelector("#bannai-visit-time").value;
+  const result = diagnosisPanel.querySelector("#bannai-date-result");
+  result.hidden = !dateValue;
+  if (!dateValue) return;
 
-const [year, month, day] = dateValue.split("-").map(Number);
-const visitDate = new Date(year, month - 1, day);
-const weekday = visitDate.getDay();
-if (timeValue) {
-  const [hour, minute] = timeValue.split(":").map(Number);
-  visitDate.setHours(hour, minute, 0, 0);
-}
-const bannaiShop = shopData.find((shop) => shop.name === "坂内食堂");
-const closureDate = new Date(dateValue + "T00:00:00+09:00");
-const bannaiStatus = bannaiShop ? diagnosisShopStatus(bannaiShop, visitDate, Boolean(timeValue), closureDate) : { status: "unknown", label: "店舗情報が見つかりません" };
-
-  const result = document.createElement("p");
-  result.id = "bannai-date-result";
-
-if (bannaiStatus.status === "closed") {
-  result.textContent =
-   bannaiStatus.closure?.label ?? "指定日時は定休日または営業時間外です。";
-} else if (bannaiStatus.status === "unknown") {
-  result.textContent =
-    "判定できません。";
-} else {
-  result.textContent =
-    "指定日時は営業時間内です。";
-}
-
-  diagnosisPanel.querySelector("#bannai-date-result")?.remove();
-  diagnosisPanel.append(result);
+  const visitDate = new Date(dateValue + "T" + (timeValue || "00:00") + ":00+09:00");
+  const shop = shopData.find(shop => shop.id === 14);
+  const closureDate = new Date(dateValue + "T00:00:00+09:00");
+  const info = shop ? diagnosisShopStatus(shop, visitDate, Boolean(timeValue), closureDate) : null;
+  result.textContent = info?.status === "possible" && !timeValue
+    ? "ご希望の日は営業予定です。営業時間は" + formatDiagnosisHours(registeredHoursForDate(shop, diagnosisJapanClock(visitDate), true)) + "です。"
+    : diagnosisOpeningMessage(info, closureDate, "later");
 });
+
 function getRouletteCandidates(date = new Date()) {
   return shopData.filter((shop) => shop?.name && !getShopClosure(shop.id, date));
 }
@@ -406,95 +729,142 @@ function pickRandomRamenShop(candidates = getRouletteCandidates()) {
 }
 
 
-function getVisitDate() {
-  const date = new Date();
+function getVisitDate(now = new Date()) {
   const period = todayVisitPeriods[visitTiming];
   if (period) {
-    // 終了後を「日付未指定」のnullにせず、営業判定でunknownになる無効日付にする。
-    if (selectedTodayPeriod?.timing !== visitTiming || date >= selectedTodayPeriod.end) return new Date(NaN);
-    return selectedTodayPeriod.start > date ? new Date(selectedTodayPeriod.start) : date;
+    if (selectedTodayPeriod?.timing !== visitTiming || now >= selectedTodayPeriod.end) return new Date(NaN);
+    return selectedTodayPeriod.start > now ? new Date(selectedTodayPeriod.start) : now;
   }
 
-  const visitHours = {
-    "tomorrow-lunch": 12,
-    "tomorrow-evening": 17,
-    "tomorrow-night": 19,
-  };
-
-  if (visitTiming in visitHours) {
-    date.setHours(visitHours[visitTiming], 0, 0, 0);
+  const key = visitTiming?.startsWith("tomorrow-") ? visitTiming.slice(9) : null;
+  if (key && Object.hasOwn(diagnosisVisitSlots, key)) {
+    return diagnosisVisitInstant(selectedTomorrowDate ?? tomorrowDiagnosisDay(now), diagnosisVisitSlots[key].hour);
   }
-
-  if (visitTiming?.startsWith("tomorrow")) {
-    date.setDate(date.getDate() + 1);
-  }
-
-  if (visitTiming === "later") {
-    return null;
-  }
-
-  return date;
+  if (visitTiming === "later-dated") return diagnosisVisitInstant(laterVisitDay, diagnosisVisitSlots[laterVisitSlot].hour);
+  if (visitTiming === "later" || visitTiming === "undecided") return null;
+  return now;
 }
 
 function getDiagnosisClosureDate(now = new Date()) {
-  // 日本時間の「明日」は、端末のタイムゾーンにかかわらず翌暦日を対象にする。
-  return visitTiming?.startsWith("tomorrow")
-    ? new Date(now.getTime() + 24 * 60 * 60 * 1000)
-    : now;
+  const date = getVisitDate(now);
+  return date && !Number.isNaN(date.getTime()) ? date : now;
 }
 
-function isBanNaiClosedOnVisitDate() {
+const classicDiagnosisEvidence = {
+  2: { reason: "王道の一軒をお探しなら、定番の喜多方ラーメンを出すこちらのお店はいかがですか。", url: "https://ippei-kitakata.com/" },
+  14: { reason: "喜多方ラーメンの歴史を伝える代表的な老舗です。王道の一軒をお探しの方におすすめします。", url: "https://www.ramenkai.com/about/reading.php" },
+  26: { reason: "喜多方ラーメンの老舗です。昔から続くお店で食べてみたい方におすすめします。", url: "https://www.ramenkai.com/list/detail.php?i=43" },
+};
+
+const localDiagnosisEvidence = {
+  2: { reason: "朝から常連さんが訪れる、喜多方の朝ラー文化に触れられるお店です。", url: "https://ippei-kitakata.com/" },
+  3: { reason: "地元でも評判のお店です。喜多方で親しまれている一軒をお探しなら、いかがですか。", url: "https://www.ramenkai.com/list/detail.php?i=5" },
+  6: { reason: "喜多方産の小麦を使うお店です。土地ならではの食材に触れたい方におすすめします。", url: "https://www.ramenkai.com/list/detail.php?i=11" },
+  20: { reason: "喜多方の醤油を使うお店です。地元ならではの味を楽しみたい方におすすめします。", url: "https://www.ramenkai.com/list/detail.php?i=34" },
+};
+
+function profileDiagnosisPreference() {
+  if (!diagnosisProfile) return null;
+  const { visits, ramen } = diagnosisProfile;
+  if (ramen === "many") return "new";
+  if (ramen === "none" || ramen === "outside" || visits === "first") return "classic";
+  if (visits === "local" || visits === "frequent") return "local";
+  return null;
+}
+
+function diagnosisShopDistance(shop, other) {
+  const start = window.shopLocations?.[shop.id];
+  const end = window.shopLocations?.[other.id];
+  if (!start || !end) return Infinity;
+  const latitude = (start.lat + end.lat) * Math.PI / 360;
+  return 111195 * Math.hypot(start.lat - end.lat, (start.lng - end.lng) * Math.cos(latitude));
+}
+
+function pickDiagnosisCrawlPair(candidates) {
+  const pairs = [];
+  candidates.forEach((shop, index) => {
+    for (const other of candidates.slice(index + 1)) {
+      const distance = diagnosisShopDistance(shop, other);
+      if (distance <= 800) pairs.push({ shop, other, distance });
+    }
+  });
+  return pairs[Math.floor(Math.random() * pairs.length)];
+}
+
+function pickRecommendedRamenShop({ another = false } = {}) {
   const date = getVisitDate();
-
-  if (!date) {
-    return false;
-  }
-
-  const day = date.getDay();
-return false;
-}
-function pickRecommendedRamenShop() {
-  const visitDate = getVisitDate();
+  if (diagnosisPurpose === "quick" && !date) return null;
   const closureDate = getDiagnosisClosureDate();
   const eligible = getDiagnosisCandidates(closureDate);
-  const candidates = eligible.filter(
-    (shop) =>
-      !visitDate ||
-      diagnosisShopStatus(shop, visitDate, true, closureDate).status === "possible"
-);
-const banNaiClosed = isBanNaiClosedOnVisitDate();
-  const banNaiAnswer = diagnosisAnswers.find(
-    (answer) =>
-      answer === "はい、バレました😂" ||
-      answer === "いやいや、今日は違うお店へ！"
-  );
 
-  if (banNaiAnswer === "はい、バレました😂") {
-    const banNai = eligible.find(
-      (shop) => shop.name.includes("坂内") || shop.name.includes("ばんない")
-    );
-    if (banNai) {
-const status = visitDate ? diagnosisShopStatus(banNai, visitDate, true, closureDate).status : null;
-return {
-  ...banNai,
-  diagnosisUnknown: status === "unknown",
-  diagnosisClosed: banNaiClosed || status === "closed",
-};}
+  if (diagnosisPurpose === "bannai" && !another) {
+    const shop = shopData.find(shop => shop.id === 14);
+    if (!shop) return null;
+    const info = diagnosisShopStatus(shop, date, true, closureDate);
+    return {
+      ...shop,
+      diagnosisReason: "ご希望の坂内食堂です。喜多方ラーメンの歴史を伝える老舗の一軒です。",
+      diagnosisUnknown: Boolean(date) && info.status === "unknown",
+      diagnosisClosed: info.status === "closed",
+      diagnosisClosure: info.closure,
+    };
   }
 
-  if (banNaiAnswer === "いやいや、今日は違うお店へ！") {
-    const otherShops = candidates.filter(
-      (shop) =>
-        !shop.name.includes("坂内") && !shop.name.includes("ばんない")
-    );
-    if (otherShops.length > 0) {
-      return otherShops[Math.floor(Math.random() * otherShops.length)];
+  let candidates = eligible.filter(shop =>
+    !shownDiagnosisShops.has(shop.id) &&
+    (diagnosisPurpose !== "bannai" || shop.id !== 14) &&
+    (!date || diagnosisShopStatus(shop, date, true, closureDate).status === "possible")
+  );
+  const preference = diagnosisPurpose === "auto" ? profileDiagnosisPreference() : diagnosisPurpose;
+  const evidence = preference === "classic" ? classicDiagnosisEvidence :
+    preference === "local" ? localDiagnosisEvidence : null;
+  if (evidence) {
+    const supported = candidates.filter(shop => Object.hasOwn(evidence, shop.id));
+    if (diagnosisPurpose !== "auto" || supported.length) candidates = supported;
+  }
+
+  let reason = "おまかせのご希望に合わせて、喜多方のお店から一軒選びました。";
+  if (diagnosisPurpose === "bannai") {
+    reason = "坂内食堂のほかにも探したい方に、もう一軒ご案内します。";
+  }
+  if (preference === "new" && candidates.length) {
+    const unvisited = candidates.filter(shop => !visited.includes(shop.id));
+    if (unvisited.length) {
+      candidates = unvisited;
+      reason = "訪問記録にまだないお店です。次の一軒にいかがですか。";
+    } else {
+      reason = "まだ行っていないお店をご案内できなかったため、訪問記録にあるお店をご紹介します。";
     }
   }
-
-  return candidates.length > 0
-  ? candidates[Math.floor(Math.random() * candidates.length)]
-  : null;
+  if (diagnosisPurpose === "quick") {
+    reason = "早めに向かいたいというご希望に合わせて、来店希望時刻に営業予定のお店を探しました。";
+  }
+  if (diagnosisPurpose === "quick" && visitTiming?.startsWith("today-")) {
+    const now = new Date();
+    const openNow = candidates.filter(shop => diagnosisShopStatus(shop, now, true).status === "possible");
+    if (openNow.length) {
+      candidates = openNow;
+      reason = "来店希望時刻に加えて、今の時刻も営業時間に含まれるお店から選びました。";
+    }
+  }
+  if (diagnosisPurpose === "crawl") {
+    const pair = pickDiagnosisCrawlPair(candidates);
+    if (pair) return {
+      ...pair.shop,
+      diagnosisReason: "お店同士が近いので、食べ歩きの候補にいかがですか。直線距離は約" + Math.max(10, Math.round(pair.distance / 10) * 10) +
+        "mです。移動経路と2店目の営業時間は、お出かけ前にご確認ください。",
+      diagnosisCompanion: pair.other,
+    };
+    reason = "近くで立ち寄れそうな2店が見つからなかったため、まず一軒ご案内します。";
+  }
+  const shop = pickRandomRamenShop(candidates);
+  if (!shop) return null;
+  const source = evidence?.[shop.id];
+  return {
+    ...shop,
+    diagnosisReason: source?.reason ?? reason,
+    diagnosisSource: source?.url,
+  };
 }
 
 function showRandomRamenResult() {
