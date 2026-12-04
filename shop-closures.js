@@ -1,6 +1,68 @@
+const ippeiNewYearSource = {
+  checkedOn: "2026-12-04",
+  sourceUrl: "https://ippei-kitakata.com/news/年末年始のお知らせ-3/",
+};
+
+const bannaiCalendarSource = {
+  checkedOn: "2026-12-04",
+  sourceUrl: "https://bannaisyokudou.jp/calander/",
+};
+
+// 店舗IDと日本時間の日付で指定。閉店時刻が未定の場合は hours の代わりに opensAt を使う。
+const shopSpecialOpenings = {
+  2: {
+    "2027-01-02": {
+      opensAt: "07:00",
+      note: "スープなくなり次第終了",
+      ...ippeiNewYearSource,
+    },
+  },
+  14: {
+    "2026-12-30": { hours: "07:00-18:00", ...bannaiCalendarSource },
+    "2026-12-31": { hours: "07:00-15:00", ...bannaiCalendarSource },
+    "2027-02-11": { hours: "07:00-18:00", ...bannaiCalendarSource },
+  },
+};
+
+function getShopSpecialOpening(shopId, day) {
+  return shopSpecialOpenings[shopId]?.[day] ?? null;
+}
+
 // 休業区分は temporary（臨時）、winter（冬期）、long-term（長期）、relocation（移転準備）。
 // 開始日と終了日を含む。終了日が null のときは再開確認まで継続する。
 const shopClosures = {
+  2: [
+    {
+      type: "temporary",
+      label: "年末年始休業",
+      startDate: "2026-12-30",
+      endDate: "2027-01-01",
+      ...ippeiNewYearSource,
+    },
+  ],
+  14: [
+    {
+      type: "temporary",
+      label: "年末年始休業",
+      startDate: "2027-01-01",
+      endDate: "2027-01-01",
+      ...bannaiCalendarSource,
+    },
+    {
+      type: "temporary",
+      label: "特別休業",
+      startDate: "2027-04-29",
+      endDate: "2027-04-29",
+      ...bannaiCalendarSource,
+    },
+    {
+      type: "temporary",
+      label: "特別休業",
+      startDate: "2027-05-05",
+      endDate: "2027-05-05",
+      ...bannaiCalendarSource,
+    },
+  ],
   55: [
     {
       type: "relocation",
@@ -43,11 +105,13 @@ function closureDateKey(date) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function getShopClosure(shopId, date = new Date()) {
-  const periods = shopClosures[shopId];
-  if (!periods || !date || Number.isNaN(date.getTime())) return null;
-  const day = closureDateKey(date);
-  return periods.find(({ startDate, endDate }) =>
+function shopClosureOn(shopId, day) {
+  return shopClosures[shopId]?.find(({ startDate, endDate }) =>
     startDate <= day && (endDate === null || day <= endDate)
   ) ?? null;
+}
+
+function getShopClosure(shopId, date = new Date()) {
+  if (!shopClosures[shopId] || !date || Number.isNaN(date.getTime())) return null;
+  return shopClosureOn(shopId, closureDateKey(date));
 }
