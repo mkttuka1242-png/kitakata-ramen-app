@@ -148,6 +148,77 @@
       overflow-wrap: anywhere;
     }
 
+    .shop-details > .shop-schedule-notice {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+      padding: 8px 10px;
+      border: 1px solid #e5d9c8;
+      border-radius: 8px;
+      background: #fff8ed;
+      overflow-wrap: anywhere;
+    }
+
+    .shop-details > .shop-schedule-notice[hidden] {
+      display: none;
+    }
+
+    .shop-schedule-notice dt {
+      color: #5e3c1d;
+      font-weight: 700;
+    }
+
+    .shop-notice-list {
+      display: grid;
+      gap: 5px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .shop-notice-list li {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 0.55em;
+    }
+
+    .shop-notice-list li > span {
+      min-width: 0;
+    }
+
+    .shop-notice-list .shop-notice-note,
+    .shop-notice-list .shop-notice-source {
+      flex-basis: 100%;
+    }
+
+    .shop-notice-date {
+      font-weight: 600;
+    }
+
+    .shop-schedule-notice summary {
+      display: list-item;
+      align-content: center;
+      min-height: 44px;
+      cursor: pointer;
+      color: #683e20;
+      font-weight: 600;
+    }
+
+    .shop-notice-source {
+      margin: 6px 0 0;
+      font-size: 0.8rem;
+      color: #51483d;
+    }
+
+    .shop-notice-source a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      width: fit-content;
+      color: #683e20;
+      text-decoration: underline;
+    }
+
     .shop-card-actions {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));

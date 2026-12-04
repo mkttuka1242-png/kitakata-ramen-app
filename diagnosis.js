@@ -124,7 +124,7 @@ const todayVisitPeriods = {
 function showVisitTimingQuestion() {
   selectedTodayPeriod = null;
   selectedTomorrowDate = null;
-  const hour = diagnosisJapanClock(new Date()).getUTCHours();
+  const hour = japanScheduleClock(new Date()).getUTCHours();
   renderDiagnosisStep([
     '<h2>🍜 いつラーメンを食べに行きますか？</h2>',
     '<div class="diagnosis-options">',
@@ -159,13 +159,8 @@ const diagnosisVisitSlots = {
   night: { hour: 19, label: "🌙 夜（19時）" },
 };
 
-function diagnosisJapanClock(date) {
-  // 診断では実際の時刻を保持し、営業時間との比較にだけ日本の暦・時刻を使う。
-  return new Date(date.getTime() + 9 * 60 * 60 * 1000);
-}
-
 function tomorrowDiagnosisDay(now = new Date()) {
-  const day = diagnosisJapanClock(now);
+  const day = japanScheduleClock(now);
   day.setUTCDate(day.getUTCDate() + 1);
   return dateKey(day, true);
 }
@@ -205,7 +200,7 @@ function showLaterTimingQuestion() {
 
 function validLaterDiagnosisDay(day) {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= tomorrowDiagnosisDay() &&
-    dateKey(diagnosisJapanClock(diagnosisVisitInstant(day, 0)), true) === day;
+    dateKey(japanScheduleClock(diagnosisVisitInstant(day, 0)), true) === day;
 }
 
 diagnosisPanel.addEventListener("submit", event => {
@@ -376,7 +371,7 @@ diagnosisPanel.addEventListener("change", event => {
 
 // 日時・季節・深夜の判定は本体と共通。診断は定休日未登録を要確認とする。
 function diagnosisShopStatus(shop, date, checkTime = false, closureDate = date) {
-  return shopHoursStatus(shop, date && diagnosisJapanClock(date), checkTime, true, closureDate, true);
+  return shopHoursStatus(shop, date, checkTime, true, closureDate);
 }
 
 const diagnosisNearbyNames = ["食堂 松", "喜多方ラーメン専門店 喜鈴 喜多方店", "会津田舎家", "葵飯店", "喜多屋", "ラーメン酒場 ばってん", "麺や玄", "ラーメンSHOPくるくる軒"];
@@ -403,9 +398,14 @@ function diagnosisOpeningMessage(info, date, timing = visitTiming) {
     if (info.closure.type === "long-term") {
       return today ? "現在、長期休業中です。" : "ご希望の日は長期休業の予定です。";
     }
+    if (info.closure.label === "年末年始休業") return today ? "本日は年末年始休業です。" : "ご希望の日は年末年始休業です。";
     return today ? "本日は臨時休業です。" : "ご希望の日は臨時休業の予定です。";
   }
   if (!date) return "来店日が決まったら、営業時間をご確認ください。";
+  if (info?.specialOpening?.opensAt) {
+    if (info.status === "unknown") return "閉店時刻が決まっていないため、ご希望の時刻の営業予定は確認できませんでした。";
+    if (info.status === "possible") return "ご希望の日時は開店予定です。";
+  }
   if (info?.status === "possible") {
     return diagnosisOpeningMessages[timing] ?? "ご希望の日時は営業予定です。";
   }
@@ -488,7 +488,7 @@ function chooseDiagnosisComment(shop) {
   if (diagnosisPurpose === "classic") candidates.push(diagnosisComments.classic);
   if (diagnosisPurpose === "quick") candidates.push(diagnosisComments.quick);
 
-  const hour = diagnosisJapanClock(date).getUTCHours();
+  const hour = japanScheduleClock(date).getUTCHours();
   if (!candidates.length && hour >= 4 && hour < 10) candidates.push(diagnosisComments.morning);
   if (!candidates.length || Math.random() >= 0.3) return null;
   if (candidates.length === 1) return candidates[0];
@@ -580,9 +580,10 @@ function usualDiagnosisHours(shop) {
   return lines.join("\n");
 }
 
-function diagnosisHoursDetails(shop, date, closure) {
-  if (!date || closure) return ["通常の営業時間", usualDiagnosisHours(shop)];
-  const localDate = diagnosisJapanClock(date);
+function diagnosisHoursDetails(shop, date, info) {
+  if (!date || info.closure) return ["通常の営業時間", usualDiagnosisHours(shop)];
+  if (info.specialOpening) return ["特別営業時間", formatSpecialOpeningHours(info.specialOpening)];
+  const localDate = japanScheduleClock(date);
   let displayDate = localDate;
   if (!Number.isNaN(localDate.getTime())) {
     const schedule = scheduleForDate(shop, localDate, true);
@@ -592,14 +593,16 @@ function diagnosisHoursDetails(shop, date, closure) {
         hoursMatch(scheduleForDate(shop, previous, true).hours, minutes, true)) displayDate = previous;
   }
   const label = displayDate === localDate ? "営業時間" : "営業時間（前日から続く営業）";
-  return [label, formatDiagnosisHours(registeredHoursForDate(shop, displayDate, true))];
+  const specialOpening = getShopSpecialOpening(shop.id, dateKey(displayDate, true));
+  return [label, specialOpening ? formatSpecialOpeningHours(specialOpening) :
+    formatDiagnosisHours(registeredHoursForDate(shop, displayDate, true))];
 }
 
 function diagnosisVisitLabel(date) {
   if (!date) return "別の日（日時未定）";
   if (Number.isNaN(date.getTime())) return "日時を選び直してください";
   if (visitTiming === "now") return "今から";
-  const localDate = diagnosisJapanClock(date);
+  const localDate = japanScheduleClock(date);
   const day = (localDate.getUTCMonth() + 1) + "月" + localDate.getUTCDate() + "日";
   const period = { "today-lunch": "昼", "today-evening": "夕方", "today-night": "夜" }[visitTiming];
   return day + " " + (period ?? localDate.getUTCHours() + ":00");
@@ -616,7 +619,7 @@ function appendDiagnosisShopDetails(shop, date, closureDate) {
   for (const [label, value] of [
     ["希望日時", diagnosisVisitLabel(date)],
     ["営業予定", diagnosisOpeningMessage(info, date)],
-    diagnosisHoursDetails(shop, date, info.closure),
+    diagnosisHoursDetails(shop, date, info),
     ["定休日", regularClosure === "登録なし" ? "わかりません" : regularClosure],
   ]) appendShopDetail(details, label, value);
   diagnosisPanel.append(name, details);
@@ -735,7 +738,7 @@ diagnosisPanel.addEventListener("change", event => {
   const closureDate = new Date(dateValue + "T00:00:00+09:00");
   const info = shop ? diagnosisShopStatus(shop, visitDate, Boolean(timeValue), closureDate) : null;
   result.textContent = info?.status === "possible" && !timeValue
-    ? "ご希望の日は営業予定です。営業時間は" + formatDiagnosisHours(registeredHoursForDate(shop, diagnosisJapanClock(visitDate), true)) + "です。"
+    ? "ご希望の日は営業予定です。営業時間は" + diagnosisHoursDetails(shop, visitDate, info)[1] + "です。"
     : diagnosisOpeningMessage(info, closureDate, "later");
 });
 
