@@ -8,7 +8,12 @@ const bannaiCalendarSource = {
   sourceUrl: "https://bannaisyokudou.jp/calander/",
 };
 
-// 店舗IDと日本時間の日付で指定。閉店時刻が未定の場合は hours の代わりに opensAt を使う。
+const homareScheduleSource = {
+  checkedOn: "2026-12-07",
+  sourceName: "店内掲示の営業予定表",
+};
+
+// 店舗IDと日本時間の日付で指定。閉店時刻が未定の場合は opensAt、営業時間が未確認の場合は hoursUnconfirmed を使う。
 const shopSpecialOpenings = {
   2: {
     "2027-01-02": {
@@ -21,6 +26,10 @@ const shopSpecialOpenings = {
     "2026-12-30": { hours: "07:00-18:00", ...bannaiCalendarSource },
     "2026-12-31": { hours: "07:00-15:00", ...bannaiCalendarSource },
     "2027-02-11": { hours: "07:00-18:00", ...bannaiCalendarSource },
+  },
+  75: {
+    "2026-12-30": { hoursUnconfirmed: true, ...homareScheduleSource },
+    "2027-01-03": { hoursUnconfirmed: true, ...homareScheduleSource },
   },
 };
 
@@ -72,6 +81,24 @@ const shopClosures = {
       sourceUrl: "https://www.instagram.com/hasegawa_syouten_kitakata/",
     },
   ],
+  75: [
+    ["2026-12-02"],
+    ["2026-12-08"],
+    ["2026-12-09"],
+    ["2026-12-16"],
+    ["2026-12-23"],
+    ["2026-12-31", "2027-01-02"],
+    ["2027-01-06"],
+    ["2027-01-13"],
+    ["2027-01-20"],
+    ["2027-01-27"],
+  ].map(([startDate, endDate = startDate]) => ({
+    type: "temporary",
+    label: "休業",
+    startDate,
+    endDate,
+    ...homareScheduleSource,
+  })),
   77: [
     {
       type: "temporary",

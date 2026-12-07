@@ -163,5 +163,163 @@ function equal(actual, expected, label) {
   outage.run('shopClosures[101]=[{startDate:"2027-01-06",endDate:"2027-01-06",label:"臨時休業"}];');
   equal(outage.run('shopHoursStatus(testShop,new Date()).label'), '臨時休業', 'closure takes priority over overlapping opening');
   equal(outage.run('diagnosisShopStatus(testShop,new Date(),true).label'), '臨時休業', 'diagnosis also prefers closure');
+  const homareApp = await boot({ now: '2026-12-01T12:00:00+09:00', stored: '[2,75]', timers: true });
+  const { run: homareRun, get: getHomareElement, setNow: setHomareNow } = homareApp;
+  const homareMarkers = [];
+  const visibleMarkers = new Set();
+  const markerLayer = {
+    addTo() { return this; },
+    clearLayers() { visibleMarkers.clear(); },
+  };
+  homareApp.sandbox.L = {
+    map: () => ({ setView() { return this; }, invalidateSize() {} }),
+    tileLayer: () => ({ on() {}, addTo() {} }),
+    layerGroup: () => markerLayer,
+    marker() {
+      const marker = {
+        bindPopup(content) { this.popup = content; },
+        setOpacity() {},
+        addTo() { visibleMarkers.add(this); },
+      };
+      homareMarkers.push(marker);
+      return marker;
+    },
+  };
+  homareRun(require('node:fs').readFileSync(require('node:path').join(__dirname, 'map-view.js'), 'utf8'));
+  getHomareElement('view-map').click();
+  homareApp.runTimers();
+  const homareMarker = homareMarkers.find(marker => marker.popup.children[0].textContent === 'ほまれ食堂');
+  equal(Boolean(homareMarker), true, 'Homare has an existing map marker');
+  const mapStatus = homareMarker.popup.children[2];
+  homareRun(`const homare = shopData.find(shop => shop.id === 75);
+    const homareCard = shopCards.find(entry => entry.shop.id === 75);
+    const homareNoticeText = element => [element.textContent, ...element.children.flatMap(homareNoticeText)];
+    const homareNotices = () => upcomingShopNotices(homare.id, japanScheduleClock(new Date()));
+    const homareTimedStatus = () => diagnosisShopStatus(homare, new Date(), true);
+    const homareRecommendation = day => {
+      visitTiming = "later-dated";
+      laterVisitDay = day;
+      laterVisitSlot = "lunch";
+      diagnosisPurpose = "quick";
+      shopData.filter(shop => shop.id !== 75).forEach(shop => shownDiagnosisShops.add(shop.id));
+      return pickRecommendedRamenShop()?.id;
+    };`);
+  equal(homareRun('homare.hours'), '10:30-16:00', 'Homare ordinary hours retained');
+  equal(homareRun('homare.closedDays.join(",")'), '3', 'Homare weekly closure retained');
+
+  const closedDays = [
+    '2026-12-02', '2026-12-08', '2026-12-09', '2026-12-16', '2026-12-23', '2026-12-31',
+    '2027-01-01', '2027-01-02', '2027-01-06', '2027-01-13', '2027-01-20', '2027-01-27',
+  ];
+  const announcedOpenDays = ['2026-12-30', '2027-01-03'];
+  const homareOpeningLabel = '営業予定（営業時間未確認）';
+  const updateHomare = (time) => {
+    setHomareNow(time + '+09:00');
+    homareRun('refreshHours()');
+  };
+  for (let day = new Date('2026-12-01'); day <= new Date('2027-01-31'); day.setUTCDate(day.getUTCDate() + 1)) {
+    const key = day.toISOString().slice(0, 10);
+    equal(homareRun(`Boolean(shopClosureOn(75, "${key}"))`), closedDays.includes(key), key + ' exact closure coverage');
+  }
+  equal(homareRun('Object.keys(shopSpecialOpenings[75]).join(",")'), announcedOpenDays.join(','), 'two exact opening dates');
+  equal(homareRun('homareNotices().length'), 12, 'all planned notices, including one three-day closure');
+  equal(homareRun('homareNoticeText(homareCard.scheduleNotice).filter(text => text === "営業予定（営業時間未確認）").length'),
+    2, 'both opening notices have the exact wording');
+  equal(homareRun('homareNoticeText(homareCard.scheduleNotice).includes("2026年12月31日〜2027年1月2日")'),
+    true, 'cross-year closure displays both dates');
+  const homareSource = homareRun('homareCard.scheduleNotice.querySelector(".shop-notice-source")');
+  equal(homareSource.textContent, '特別営業・休業情報の確認日：2026年12月7日。情報源：店内掲示の営業予定表', 'on-site verification source and date');
+  equal(homareSource.children.length, 0, 'on-site source does not render a link');
+  equal(homareRun('homareNotices().every(entry => entry.checkedOn === "2026-12-07" && entry.sourceName === "店内掲示の営業予定表" && !entry.sourceUrl)'),
+    true, 'all Homare entries share the public source metadata');
+
+  for (const day of closedDays) {
+    updateHomare(day + 'T12:00:00');
+    equal(homareRun('homareCard.status.textContent'), '休業', day + ' card closure');
+    equal(homareRun('homareTimedStatus().status'), 'closed', day + ' diagnosis closure');
+    equal(mapStatus.textContent, '休業', day + ' map popup closure');
+    equal(visibleMarkers.has(homareMarker), true, day + ' marker visible without open filter');
+    getHomareElement('filter-open').click();
+    equal(homareRun('homareCard.card.hidden'), true, day + ' closed card excluded');
+    equal(visibleMarkers.has(homareMarker), false, day + ' closed marker excluded');
+    getHomareElement('filter-all').click();
+  }
+
+  for (const day of announcedOpenDays) {
+    equal(homareRun(`Object.keys(getShopSpecialOpening(75, "${day}")).sort().join(",")`),
+      'checkedOn,hoursUnconfirmed,sourceName', day + ' opening has no registered times');
+    for (const time of ['00:00:00', '10:30:00', '12:00:00', '16:00:00', '23:59:59.999']) {
+      updateHomare(day + 'T' + time);
+      equal(homareRun('homareCard.status.dataset.state'), 'unknown', day + ' ' + time + ' timed state unknown');
+      equal(homareRun('homareCard.status.textContent'), homareOpeningLabel, day + ' ' + time + ' card status');
+      equal(homareRun('homareCard.hours.textContent'), homareOpeningLabel, day + ' ' + time + ' card hours');
+      equal(homareRun('homareTimedStatus().status'), 'unknown', day + ' ' + time + ' diagnosis state');
+      equal(homareRun('diagnosisOpeningMessage(homareTimedStatus(), new Date())'),
+        homareOpeningLabel, day + ' ' + time + ' diagnosis wording');
+      equal(homareRun('diagnosisHoursDetails(homare, new Date(), homareTimedStatus())[1]'),
+        homareOpeningLabel, day + ' ' + time + ' diagnosis details');
+      equal(mapStatus.hidden, false, day + ' ' + time + ' map popup displays status');
+      equal(mapStatus.textContent, homareOpeningLabel, day + ' ' + time + ' map popup wording');
+      equal(homareRun(`homareNotices().some(entry => entry.startDate === "${day}" && entry.hoursUnconfirmed)`),
+        true, day + ' ' + time + ' notice remains visible');
+      getHomareElement('filter-open').click();
+      equal(homareRun('homareCard.card.hidden'), true, day + ' ' + time + ' open filter excludes card');
+      equal(visibleMarkers.has(homareMarker), false, day + ' ' + time + ' open filter excludes marker');
+      getHomareElement('filter-all').click();
+      equal(visibleMarkers.has(homareMarker), true, day + ' ' + time + ' marker returns');
+    }
+    equal(homareRun('shopHoursStatus(homare, new Date(), false).status'), 'possible', day + ' day-only opening plan');
+    equal(homareRun('shopHoursStatus(homare, new Date(), false).label'), homareOpeningLabel, day + ' day-only wording');
+    equal(homareRun(`homareRecommendation("${day}")`), undefined, day + ' no time-specific automatic recommendation');
+  }
+
+  for (const [instant, expiredDay, nextStatus] of [
+    ['2026-12-31T00:00:00', '2026-12-30', '休業'],
+    ['2027-01-03T00:00:00', '2026-12-31', homareOpeningLabel],
+    ['2027-01-04T00:00:00', '2027-01-03', '営業時間外'],
+  ]) {
+    updateHomare(instant);
+    equal(homareRun(`homareNotices().some(entry => entry.startDate === "${expiredDay}")`), false, instant + ' ended notice expires at JST midnight');
+    equal(homareRun('homareCard.status.textContent'), nextStatus, instant + ' next day status');
+  }
+
+  for (const [instant, label, showInOpenFilter] of [
+    ['2026-12-29T23:59:59.999', '営業時間外', false],
+    ['2027-01-27T23:59:59.999', '休業', false],
+    ['2027-01-28T00:00:00', '営業時間外', false],
+    ['2027-01-28T10:29:59.999', '営業時間外', false],
+    ['2027-01-28T10:30:00', '営業時間内', true],
+    ['2027-01-28T15:59:59.999', '営業時間内', true],
+    ['2027-01-28T16:00:00', '営業時間外', false],
+    ['2027-02-03T12:00:00', '定休日', false],
+  ]) {
+    updateHomare(instant);
+    equal(homareRun('homareCard.status.textContent'), label, instant + ' surrounding date and regular schedule');
+    equal(homareRun('homareTimedStatus().label'), label, instant + ' diagnosis agrees with regular schedule');
+    getHomareElement('filter-open').click();
+    equal(visibleMarkers.has(homareMarker), showInOpenFilter, instant + ' map open filter agrees');
+    equal(homareRun('homareCard.card.hidden'), !showInOpenFilter, instant + ' card open filter agrees');
+    getHomareElement('filter-all').click();
+  }
+  equal(homareRun('homareCard.scheduleNotice.parentElement.hidden'), true, 'notice block hides after final day');
+  equal(mapStatus.hidden, true, 'map popup hides schedule override after final day');
+  equal(homareRun('homareRecommendation("2027-02-04")'), 75, 'normal timed recommendation resumes');
+  equal(homareApp.storage.get('kitakata-ramen-visited-v1'), '[2,75]', 'existing visit record retained');
+  homareRun('homareCard.card.querySelector(".visit-button").click()');
+  equal(homareApp.storage.get('kitakata-ramen-visited-v1'), '[2]', 'Homare visit can be removed');
+  homareRun('homareCard.card.querySelector(".visit-button").click()');
+  equal(homareApp.storage.get('kitakata-ramen-visited-v1'), '[2,75]', 'Homare visit can be saved again');
+
+  outage.run('const homare = shopData.find(shop => shop.id === 75);');
+  for (const [day, state, label] of [
+    ['2026-12-30', 'unknown', homareOpeningLabel],
+    ['2027-01-01', 'closed', '休業'],
+    ['2027-01-03', 'unknown', homareOpeningLabel],
+  ]) {
+    outage.setNow(day + 'T12:00:00+09:00');
+    equal(outage.run('shopHoursStatus(homare, new Date()).status'), state, day + ' known plan independent of holiday API');
+    equal(outage.run('shopHoursStatus(homare, new Date()).label'), label, day + ' correct status label during holiday API outage');
+  }
+
   console.log('PASS ' + checks + ' special opening and closure checks');
 })().catch(error => { console.error(error); process.exitCode = 1; });
