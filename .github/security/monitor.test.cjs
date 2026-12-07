@@ -1,0 +1,309 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+const policy = require('./policy.json');
+const checks = require('./checks.cjs');
+const { inspectPage, inspectBranch, inspectWorkflowHealth, validateCandidate } = require('./monitor.cjs');
+
+const kinds = issues => issues.map(issue => issue.kind);
+const now = Date.UTC(2026, 11, 8);
+const sha = 'a'.repeat(40);
+const pageHeaders = { 'content-type': 'text/html; charset=utf-8' };
+const leafy = { name: 'leaflet', version: '1.9.4' };
+const otherLibrary = { name: 'leaflet.markercluster', version: '1.5.3' };
+
+test('secret scanner detects synthetic credentials without printing the matched values', () => {
+  const credential = ['gh', 'p_', 'Z'.repeat(36)].join('');
+  const privateDocument = ['https://', 'drive.google.', 'com/file/d/SYNTHETIC_ONLY/view'].join('');
+  const internalId = ['HOM', '20261208', '00'].join('-');
+  const fakeKey = ['-----BEGIN', 'FAKE PRIVATE', 'KEY-----'].join(' ');
+  const knownPublicId = ['G', 'PUBLIC1234'].join('-');
+  const source = [credential, privateDocument, internalId, fakeKey, knownPublicId].join('\n');
+  const output = checks.scanSecrets('sample.js', source);
+  assert.deepEqual(kinds(output), ['ANOMALY', 'ANOMALY', 'ANOMALY', 'ANOMALY']);
+  for (const value of [credential, privateDocument, internalId, fakeKey]) {
+    assert.equal(JSON.stringify(output).includes(value), false);
+  }
+});
+
+test('plain credentials and private file names are flagged', () => {
+  const text = ['const pass', 'word = ', '"offline-dummy-value"'].join('');
+  assert.equal(checks.scanSecrets('sample.js', text)[0].blocking, true);
+  assert.equal(checks.scanSecrets('.env.production', '')[0].blocking, true);
+  assert.deepEqual(checks.scanSecrets('.env.example', ''), []);
+});
+
+test('origin checking accepts existing sources and detects a new or misplaced destination', () => {
+  assert.deepEqual(checks.scanOrigins('app.js', 'https://holidays-jp.github.io/api/v1/date.json'), []);
+  assert.deepEqual(kinds(checks.scanOrigins('map-view.js', 'https://holidays-jp.github.io/api/v1/date.json')), ['ANOMALY']);
+  const external = 'https://new-service.invalid';
+  const text = 'fetch("' + external + '/assets")';
+  const output = checks.scanOrigins('app.js', text);
+  assert.deepEqual(kinds(output), ['ANOMALY']);
+  assert.equal(JSON.stringify(output).includes(external), false);
+});
+
+test('protocol-relative and WebSocket URLs are noticed without contacting them', () => {
+  assert.deepEqual(kinds(checks.scanOrigins('index.html', '<img src="//new-service.invalid/a">')), ['ANOMALY']);
+  assert.deepEqual(kinds(checks.scanOrigins('app.js', 'new WebSocket("wss://new-service.invalid/")')), ['ANOMALY']);
+});
+
+test('version inventory rejects a floating or undeclared CDN asset', () => {
+  const pin = '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>';
+  assert.deepEqual(checks.libraryInventory(pin), { libraries: [leafy], issues: [] });
+  assert.deepEqual(kinds(checks.libraryInventory(pin.replace('1.9.4', 'latest')).issues), ['ANOMALY']);
+  assert.deepEqual(kinds(checks.libraryInventory(pin.replace('leaflet.js', 'other.js')).issues), ['ANOMALY']);
+});
+
+test('a healthy library check needs both advisory databases', async () => {
+  const seen = [];
+  const output = await checks.checkLibrary(otherLibrary, async url => {
+    seen.push(new URL(url).hostname);
+    return url.includes('osv.dev') ? {} : [];
+  });
+  assert.deepEqual(seen.sort(), ['api.github.com', 'api.osv.dev']);
+  assert.deepEqual(output, []);
+});
+
+test('a newly found advisory is blocking', async () => {
+  const output = await checks.checkLibrary(otherLibrary, async url => url.includes('osv.dev') ?
+    { vulns: [{ id: 'GHSA-aaaa-bbbb-cccc', aliases: ['CVE-2099-10000'] }] } : []);
+  assert.deepEqual(kinds(output), ['ANOMALY']);
+  assert.equal(output[0].blocking, true);
+});
+
+const tracked = policy.trackedAdvisories[0];
+function advisoryFixture({ modified = tracked.githubUpdatedAt, nvdModified = tracked.nvdLastModified } = {}) {
+  return async url => {
+    if (url.endsWith(tracked.id)) {
+      return { ghsa_id: tracked.id, cve_id: tracked.cve, withdrawn_at: null, updated_at: modified };
+    }
+    if (url.includes('nist.gov')) {
+      return { totalResults: 1, vulnerabilities: [{
+        cve: { id: tracked.cve, lastModified: nvdModified, vulnStatus: 'Modified' },
+      }] };
+    }
+    return url.includes('osv.dev') ? {} : [];
+  };
+}
+
+function reviewedContext() {
+  return {
+    today: '2026-12-08',
+    sourceHashes: new Map(Object.entries(tracked.assessment.sourceSha256)),
+    popupFiles: new Set([tracked.assessment.popupFile]),
+  };
+}
+
+test('an evidence-backed CVE is recorded without repeated failure through the review deadline', async () => {
+  const result = await checks.checkLibrary(leafy, advisoryFixture(), {
+    ...reviewedContext(), today: tracked.assessment.reviewBy,
+  });
+  assert.deepEqual(kinds(result), ['KNOWN']);
+  assert.equal(result[0].blocking, false);
+  assert.ok(result[0].message.includes(tracked.assessment.reviewBy));
+});
+
+test('an expired CVE assessment, a changed code path or an additional sink fails closed', async () => {
+  const altered = reviewedContext();
+  altered.sourceHashes.set(tracked.assessment.popupFile, 'different digest');
+  for (const context of [
+    { ...reviewedContext(), today: '2027-01-09' },
+    altered,
+    { ...reviewedContext(), popupFiles: new Set([tracked.assessment.popupFile, 'new-popup.js']) },
+    {},
+  ]) {
+    const result = await checks.checkLibrary(leafy, advisoryFixture(), context);
+    assert.deepEqual(kinds(result), ['KNOWN', 'UNVERIFIED']);
+    assert.equal(result[1].blocking, true);
+  }
+});
+
+test('changes to either upstream record require reassessment', async () => {
+  for (const updates of [{ modified: 'new update' }, { nvdModified: 'new update' }]) {
+    const result = await checks.checkLibrary(leafy, advisoryFixture(updates), reviewedContext());
+    assert.deepEqual(kinds(result), ['KNOWN', 'UNVERIFIED']);
+  }
+});
+
+test('a tracked advisory source outage is blocking', async () => {
+  const result = await checks.checkLibrary(leafy, async url => {
+    if (url.includes('nist.gov')) throw new Error('mock NVD outage');
+    return advisoryFixture()(url);
+  }, reviewedContext());
+  assert.deepEqual(kinds(result), ['UNVERIFIED']);
+  assert.equal(result[0].blocking, true);
+});
+
+test('an advisory API outage and malformed response are unverified failures', async () => {
+  const output = await checks.checkLibrary(otherLibrary, async url => {
+    if (url.includes('osv.dev')) throw new Error('synthetic timeout');
+    return { unexpected: true };
+  });
+  assert.deepEqual(kinds(output), ['UNVERIFIED', 'UNVERIFIED']);
+  assert.ok(output.every(issue => issue.blocking));
+});
+
+test('certificate validation handles normal, 30-day warning and expiry', () => {
+  const day = 86_400_000;
+  assert.deepEqual(checks.checkCertificate({ authorized: true, expiresAt: now + 31 * day }, now), []);
+  assert.deepEqual(kinds(checks.checkCertificate({ authorized: true, expiresAt: now + 30 * day }, now)), ['ANOMALY']);
+  assert.match(checks.checkCertificate({ authorized: true, expiresAt: now }, now)[0].message, /expired/);
+  assert.deepEqual(kinds(checks.checkCertificate({ authorized: false, expiresAt: now }, now)), ['UNVERIFIED']);
+});
+
+test('bad HTTPS responses never pass the page probe', async () => {
+  const result = await inspectPage('/', async url => {
+    if (url.startsWith('http:')) return { status: 301, headers: { location: policy.origin + '/' } };
+    throw Object.assign(new Error('synthetic expiry'), { code: 'CERT_HAS_EXPIRED' });
+  });
+  assert.deepEqual(kinds(result), ['ANOMALY']);
+  assert.match(result[0].message, /expired/);
+});
+
+test('wrong redirect and failed HTTPS connection are kept distinct', async () => {
+  const result = await inspectPage('/', async url => {
+    if (url.startsWith('http:')) return { status: 301, headers: { location: 'https://elsewhere.invalid/' } };
+    throw new Error('synthetic timeout');
+  });
+  assert.deepEqual(kinds(result), ['ANOMALY', 'UNVERIFIED']);
+});
+
+test('known missing headers and invalid configured headers have different severities', () => {
+  const result = checks.checkHeaders({
+    ...pageHeaders, 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=0',
+  }, '/', '2026-12-08');
+  assert.ok(result.some(issue => issue.kind === 'ANOMALY'));
+  assert.ok(result.some(issue => issue.kind === 'KNOWN' && !issue.blocking));
+  assert.equal(result.some(issue => issue.message.includes('x-content-type-options')), false);
+});
+
+test('public branch status differentiates known absence and unavailable data', async () => {
+  const branch = async url => url.includes('/rules/') ? [] : { name: 'main', protected: false };
+  const known = await inspectBranch(branch, '2026-12-08');
+  assert.deepEqual(kinds(known), ['KNOWN']);
+  assert.deepEqual(kinds(await inspectBranch(branch, '2026-12-23')), ['KNOWN', 'UNVERIFIED']);
+  const unavailable = await inspectBranch(async () => { throw new Error('synthetic API failure'); });
+  assert.deepEqual(kinds(unavailable), ['UNVERIFIED']);
+});
+
+function deploymentFixture(routes, attempts = routes.length || 1) {
+  const requests = [];
+  let reads = 0;
+  let polls = 0;
+  const result = checks.waitForDeployment({
+    repository: policy.repository, sha, origin: policy.origin, attempts,
+    getJson: async url => {
+      requests.push(url);
+      if (url.includes('/deployments?')) {
+        const response = routes[polls++];
+        if (response instanceof Error) throw response;
+        return response.deployments;
+      }
+      return routes[reads++].statuses;
+    },
+    pause: async () => {},
+  });
+  return { requests, result };
+}
+const deployed = { id: 1, sha, environment: 'github-pages' };
+const status = (state, id = 1) => ({ id, state, environment_url: policy.origin + '/' });
+
+test('only a successful deployment for the exact commit releases the gate', async () => {
+  const fixture = deploymentFixture([
+    { deployments: [deployed], statuses: [status('in_progress')] },
+    { deployments: [deployed], statuses: [status('success', 2), status('in_progress')] },
+  ]);
+  assert.deepEqual(await fixture.result, []);
+  assert.match(fixture.requests[0], new RegExp('sha=' + sha));
+  assert.equal(fixture.requests.length, 4);
+});
+
+test('failed Pages deployment stays blocked even with an older successful status', async () => {
+  const fixture = deploymentFixture([{ deployments: [deployed], statuses: [status('success'), status('failure', 2)] }]);
+  const result = await fixture.result;
+  assert.deepEqual(kinds(result), ['ANOMALY']);
+  assert.equal(result[0].blocking, true);
+});
+
+test('a mismatched commit, missing success or GitHub outage never releases the gate', async () => {
+  for (const response of [
+    { deployments: [{ ...deployed, sha: 'b'.repeat(40) }], statuses: [status('success')] },
+    { deployments: [], statuses: [] },
+    new Error('synthetic API failure'),
+  ]) {
+    assert.deepEqual(kinds(await deploymentFixture([response]).result), ['UNVERIFIED']);
+  }
+});
+
+test('a successful deployment pointing to a different environment URL is not trusted', async () => {
+  const fixture = deploymentFixture([{ deployments: [deployed], statuses: [
+    { ...status('success'), environment_url: 'https://preview.invalid/' },
+  ] }]);
+  assert.deepEqual(kinds(await fixture.result), ['UNVERIFIED']);
+});
+
+test('regression failures and crashed tests are reported without child output', () => {
+  const output = checks.regressionResults(['verify.cjs', 'verify-closures.cjs', 'verify-analytics.cjs'],
+    file => {
+      if (file === 'verify.cjs') return { status: 1, stderr: 'synthetic sensitive output' };
+      if (file === 'verify-closures.cjs') return { status: null, signal: 'SIGTERM' };
+      return { status: 0, stdout: 'PASS 59 analytics checks' };
+    });
+  assert.deepEqual(kinds(output.slice(0, 2).map(item => item.issue)), ['ANOMALY', 'UNVERIFIED']);
+  assert.equal(output[2].count, 59);
+  assert.equal(JSON.stringify(output).includes('synthetic sensitive output'), false);
+});
+
+test('PR workflow has read access only and production runs after the deployment gate', () => {
+  const workflows = path.join(__dirname, '..', 'workflows');
+  const pr = readFileSync(path.join(workflows, 'security-pr.yml'), 'utf8');
+  const live = readFileSync(path.join(workflows, 'security-production.yml'), 'utf8');
+  assert.match(pr, /types: \[opened, synchronize, reopened\]/);
+  assert.doesNotMatch(pr, /\b(?:secrets\.|pull_request_target)\b/);
+  for (const text of [pr, live]) {
+    assert.match(text, /permissions:\s+contents: read/);
+    const actions = [...text.matchAll(/uses: ([^\s]+)/g)];
+    assert.equal(actions.length, text === pr ? 5 : 2);
+    assert.ok(actions.every(([, action]) => /@[a-f0-9]{40}$/.test(action)));
+    assert.match(text, /persist-credentials: false/);
+  }
+  assert.match(live, /cron: '23 0 \* \* 1'/);
+  assert.match(live, /workflow_dispatch:/);
+  assert.match(live, /if: github.event_name == 'push'\s+run: node .* wait-pages\s+- name:[^\n]*\s+run: node .* production/);
+  assert.match(pr, /name: Security pre-merge gate/);
+  assert.match(pr, /name: Security regression checks/);
+  assert.match(pr, /ref: \$\{\{ github.event.pull_request.base.sha \}\}\s+path: trusted/);
+  assert.match(pr, /working-directory: trusted[\s\S]*?run: node \.github\/security\/monitor.cjs gate/);
+  assert.match(readFileSync(path.join(workflows, '..', 'CODEOWNERS'), 'utf8'), /^\/\.github\/ @\w/m);
+});
+
+test('candidate must be the expected two-parent merge using the checked-out trusted base', () => {
+  const base = 'b'.repeat(40);
+  const head = 'c'.repeat(40);
+  const candidate = path.join(__dirname, 'candidate-fixture');
+  const git = (exe, args, options) => {
+    assert.equal(exe, 'git');
+    if (args[0] === 'cat-file') return 'tree fixture\nparent ' + base + '\nparent ' + head + '\n\nmessage';
+    return options.cwd === candidate ? sha : base;
+  };
+  assert.deepEqual(validateCandidate(candidate, base, sha, head, git), []);
+  assert.deepEqual(kinds(validateCandidate(candidate, head, sha, base, git)), ['UNVERIFIED']);
+  assert.deepEqual(kinds(validateCandidate(candidate, base, head, sha, git)), ['UNVERIFIED']);
+  assert.deepEqual(kinds(validateCandidate(candidate, base, sha, 'd'.repeat(40), git)), ['UNVERIFIED']);
+});
+
+test('a missing, disabled, stale or unsuccessful weekly monitor is distinguishable', async () => {
+  const run = { status: 'completed', conclusion: 'success', created_at: '2026-12-07T00:23:00Z' };
+  const fixture = (state, workflow_runs) => async url => url.includes('/runs?') ?
+    { workflow_runs } : { state };
+  assert.deepEqual(await inspectWorkflowHealth(fixture('active', [run]), now), []);
+  assert.deepEqual(kinds(await inspectWorkflowHealth(fixture('disabled_inactivity', [run]), now)), ['ANOMALY']);
+  assert.deepEqual(kinds(await inspectWorkflowHealth(fixture('active', []), now)), ['UNVERIFIED']);
+  assert.deepEqual(kinds(await inspectWorkflowHealth(fixture('active', [run]), now + 10 * 86_400_000)), ['ANOMALY']);
+  assert.deepEqual(kinds(await inspectWorkflowHealth(fixture('active', [{ ...run, conclusion: 'failure' }]), now)),
+    ['UNVERIFIED']);
+});

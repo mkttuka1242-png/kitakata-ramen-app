@@ -1,0 +1,8 @@
+# Require a code-owner review in the main branch protection settings to make this enforceable.
+/.github/ @mkttuka1242-png
+/verify*.cjs @mkttuka1242-png
+/.gitattributes @mkttuka1242-png
+/.gitmodules @mkttuka1242-png
+/_config.yml @mkttuka1242-png
+/.nojekyll @mkttuka1242-png
+/CNAME @mkttuka1242-png
