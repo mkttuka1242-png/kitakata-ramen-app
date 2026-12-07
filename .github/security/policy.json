@@ -1,0 +1,114 @@
+{
+  "origin": "https://kitakatara-men.com",
+  "repository": "mkttuka1242-png/kitakata-ramen-app",
+  "paths": [
+    "/",
+    "/privacy.html",
+    "/test-hours.html"
+  ],
+  "certificateWarningDays": 30,
+  "knownMissingHeaders": [
+    "strict-transport-security",
+    "content-security-policy",
+    "x-frame-options",
+    "x-content-type-options",
+    "referrer-policy",
+    "permissions-policy",
+    "cross-origin-opener-policy",
+    "cross-origin-resource-policy",
+    "cross-origin-embedder-policy"
+  ],
+  "knownUnprotectedMain": true,
+  "operationalAssessments": {
+    "headers": {
+      "assessedOn": "2026-12-08",
+      "reviewBy": "2027-01-08",
+      "impact": "GitHub Pages omits the listed response headers; the site lacks their protocol, framing or browser restrictions.",
+      "response": "Keep HTTPS enforcement, report unsupported headers and consider the cost and regression impact of a header-capable delivery layer."
+    },
+    "main": {
+      "assessedOn": "2026-12-08",
+      "reviewBy": "2026-12-22",
+      "impact": "Unprotected main has no enforced status or review gate.",
+      "response": "Bootstrap the trusted checker, verify actual PR check names, then require up-to-date checks and independent code-owner review before regular use."
+    }
+  },
+  "externalOrigins": {
+    "analytics.js": [
+      "https://www.googletagmanager.com"
+    ],
+    "app.js": [
+      "https://holidays-jp.github.io",
+      "https://www.google.com",
+      "https://line.me",
+      "https://x.com",
+      "https://www.threads.com",
+      "https://www.facebook.com"
+    ],
+    "diagnosis.js": [
+      "https://ippei-kitakata.com",
+      "https://www.ramenkai.com"
+    ],
+    "index.html": [
+      "https://unpkg.com"
+    ],
+    "map-view.js": [
+      "https://tile.openstreetmap.org",
+      "https://www.openstreetmap.org"
+    ],
+    "privacy.html": [
+      "https://policies.google.com",
+      "https://tools.google.com"
+    ],
+    "shop-closures.js": [
+      "https://ippei-kitakata.com",
+      "https://bannaisyokudou.jp",
+      "https://www.instagram.com"
+    ],
+    "shop-locations.js": [
+      "https://map.yahoo.co.jp"
+    ]
+  },
+  "cdnAssets": {
+    "leaflet": [
+      "dist/leaflet.css",
+      "dist/leaflet.js"
+    ],
+    "leaflet.markercluster": [
+      "dist/MarkerCluster.css",
+      "dist/MarkerCluster.Default.css",
+      "dist/leaflet.markercluster.js"
+    ]
+  },
+  "trackedAdvisories": [
+    {
+      "package": "leaflet",
+      "upTo": "1.9.4",
+      "id": "GHSA-h5cx-hfj5-x8v3",
+      "cve": "CVE-2025-69993",
+      "githubUpdatedAt": "2026-04-21T18:31:51Z",
+      "nvdLastModified": "2026-11-11T23:10:00.263",
+      "assessment": {
+        "assessedOn": "2026-12-08",
+        "reviewBy": "2027-01-08",
+        "impact": "Site popup builds DOM nodes with textContent; coordinates are numeric and the map link uses a fixed HTTPS destination with encoded query data.",
+        "response": "Keep DOM/text-only popup handling and re-evaluate the advisory, any fixed release and changes to public popup inputs before the deadline.",
+        "version": "1.9.4",
+        "popupFile": "map-view.js",
+        "sourceSha256": {
+          "map-view.js": "485d42c7dd200b82db2d8c6b9256db12ba65999b552b12696c8e6c37e45c9263",
+          "app.js": "5008fd477f6293db125cd9bf7b2eda340c303570a1499a1598eb289576e301da"
+        }
+      }
+    }
+  ],
+  "regressionTests": [
+    "verify-analytics.cjs",
+    "verify-closures.cjs",
+    "verify-dawn-note.cjs",
+    "verify-diagnosis.cjs",
+    "verify-sharing.cjs",
+    "verify-special-hours.cjs",
+    "verify.cjs"
+  ]
+}

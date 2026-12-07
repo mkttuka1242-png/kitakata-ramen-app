@@ -1,0 +1,63 @@
+name: Security checks for pull requests
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  pre-merge:
+    name: Security pre-merge gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Confirm the base-branch checker is installed
+        working-directory: trusted
+        run: |
+          if [ ! -f .github/security/monitor.cjs ]; then
+            echo '::error::The trusted checker is absent from the base branch. This initial PR requires independent review and local validation.'
+            exit 1
+          fi
+      # Run only the checker from the base branch. The candidate is data for this job.
+      - name: Inspect candidate with the base-branch checker
+        working-directory: trusted
+        env:
+          SECURITY_CANDIDATE_ROOT: ${{ github.workspace }}/candidate
+          SECURITY_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SECURITY_MERGE_SHA: ${{ github.sha }}
+          SECURITY_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/security/monitor.cjs gate
+
+  regression:
+    name: Security regression checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify monitoring checks
+        run: node --test .github/security/monitor.test.cjs
+      - name: Run the regression suite of the merge candidate
+        run: node .github/security/monitor.cjs regressions
