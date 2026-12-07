@@ -402,6 +402,7 @@ function diagnosisOpeningMessage(info, date, timing = visitTiming) {
     return today ? "本日は臨時休業です。" : "ご希望の日は臨時休業の予定です。";
   }
   if (!date) return "来店日が決まったら、営業時間をご確認ください。";
+  if (info?.specialOpening?.hoursUnconfirmed) return info.label;
   if (info?.specialOpening?.opensAt) {
     if (info.status === "unknown") return "閉店時刻が決まっていないため、ご希望の時刻の営業予定は確認できませんでした。";
     if (info.status === "possible") return "ご希望の日時は開店予定です。";

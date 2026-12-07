@@ -57,12 +57,12 @@
       const content = document.createElement('div');
       const name = document.createElement('strong'); name.textContent = shop.name;
       const location = document.createElement('p'); location.textContent = shop.address ?? shop.area;
-      const closureStatus = document.createElement('p'); closureStatus.hidden = true;
+      const scheduleStatus = document.createElement('p'); scheduleStatus.hidden = true;
       const link = document.createElement('a');
       link.href = getShopMapUrl(shop);
       link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Googleマップで確認';
-      content.append(name, location, closureStatus, link);
-      marker.bindPopup(content); markers.set(shop.id, { marker, closureStatus });
+      content.append(name, location, scheduleStatus, link);
+      marker.bindPopup(content); markers.set(shop.id, { marker, shop, scheduleStatus });
     });
   }
   function refresh() {
@@ -74,10 +74,11 @@
       const shopId = Number(card.dataset.shopId);
       const entry = markers.get(shopId);
       if (!entry) return;
-      const { marker, closureStatus } = entry;
-      const closure = getShopClosure(shopId, now);
-      closureStatus.textContent = closure?.label ?? '';
-      closureStatus.hidden = !closure;
+      const { marker, shop, scheduleStatus } = entry;
+      const info = shopHoursStatus(shop, now);
+      const showStatus = Boolean(info.closure || info.specialOpening?.hoursUnconfirmed);
+      scheduleStatus.textContent = showStatus ? info.label : '';
+      scheduleStatus.hidden = !showStatus;
       const visited = card.classList.contains('visited');
       marker.setOpacity(visited ? 1 : 0.65);
       nextMarkers.push(marker);

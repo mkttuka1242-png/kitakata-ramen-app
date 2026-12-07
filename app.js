@@ -147,6 +147,7 @@ function hoursMatch(hours, minutes, previousDay = false) {
   });
 }
 function formatSpecialOpeningHours(opening) {
+  if (opening.hoursUnconfirmed) return "営業予定（営業時間未確認）";
   const hours = opening.opensAt ? opening.opensAt + "から" :
     opening.hours.replaceAll("-", "〜").replaceAll(",", " / ");
   return opening.note ? hours + "（" + opening.note + "）" : hours;
@@ -154,6 +155,9 @@ function formatSpecialOpeningHours(opening) {
 
 function specialOpeningStatus(opening, clock, checkTime) {
   const info = { specialOpening: opening };
+  if (opening.hoursUnconfirmed) {
+    return { ...info, status: checkTime ? "unknown" : "possible", label: formatSpecialOpeningHours(opening) };
+  }
   if (!checkTime) return { ...info, status: "possible", label: "営業時間：" + formatSpecialOpeningHours(opening) };
   const minutes = clock.getUTCHours() * 60 + clock.getUTCMinutes();
   if (opening.opensAt) {
@@ -223,10 +227,13 @@ function shopNoticeDate(day) {
 }
 
 function appendShopNoticeSource(container, notice) {
-  if (!notice.checkedOn && !notice.sourceUrl) return;
+  if (!notice.checkedOn && !notice.sourceName && !notice.sourceUrl) return;
   const source = document.createElement("p");
   source.className = "shop-notice-source";
   if (notice.checkedOn) source.textContent = "特別営業・休業情報の確認日：" + shopNoticeDate(notice.checkedOn);
+  if (notice.sourceName) {
+    source.textContent += (notice.checkedOn ? "。" : "") + "情報源：" + notice.sourceName;
+  }
   if (notice.sourceUrl) {
     const link = document.createElement("a");
     link.href = notice.sourceUrl;
@@ -250,7 +257,7 @@ function shopNoticeList(notices, sharedSource) {
       notice.startDate === notice.endDate ? start : start + "〜" + shopNoticeDate(notice.endDate);
     const outcome = document.createElement("span");
     outcome.textContent = notice.opensAt ? notice.opensAt + "から営業" :
-      notice.hours ? formatSpecialOpeningHours(notice) : notice.label;
+      (notice.hours || notice.hoursUnconfirmed) ? formatSpecialOpeningHours(notice) : notice.label;
     item.append(date, outcome);
     if (notice.opensAt && notice.note) {
       const note = document.createElement("span");
@@ -279,7 +286,9 @@ function refreshShopNotices(shopCard, clock) {
   if (!notices.length) return;
 
   const first = notices[0];
-  const sharedSource = notices.every(entry => entry.checkedOn === first.checkedOn && entry.sourceUrl === first.sourceUrl);
+  const sharedSource = notices.every(entry =>
+    entry.checkedOn === first.checkedOn && entry.sourceName === first.sourceName && entry.sourceUrl === first.sourceUrl
+  );
   scheduleNotice.append(shopNoticeList(notices.slice(0, 3), sharedSource));
   if (notices.length > 3) {
     const details = document.createElement("details");
