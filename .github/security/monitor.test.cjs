@@ -6,7 +6,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const policy = require('./policy.json');
 const checks = require('./checks.cjs');
-const { inspectPage, inspectBranch, inspectWorkflowHealth, validateCandidate } = require('./monitor.cjs');
+const { inspectPage, inspectBranch, inspectWorkflowHealth, validateCandidate, runRegressions } = require('./monitor.cjs');
 
 const kinds = issues => issues.map(issue => issue.kind);
 const now = Date.UTC(2026, 11, 8);
@@ -244,6 +244,18 @@ test('a successful deployment pointing to a different environment URL is not tru
     { ...status('success'), environment_url: 'https://preview.invalid/' },
   ] }]);
   assert.deepEqual(kinds(await fixture.result), ['UNVERIFIED']);
+});
+
+test('regression child processes use Japan time on any runner', () => {
+  const files = [];
+  const results = runRegressions((executable, args, options) => {
+    assert.equal(executable, process.execPath);
+    assert.equal(options.env.TZ, 'Asia/Tokyo');
+    files.push(args.at(-1));
+    return { status: 0 };
+  });
+  assert.deepEqual(files, policy.regressionTests);
+  assert.ok(results.every(result => !result.issue));
 });
 
 test('regression failures and crashed tests are reported without child output', () => {

@@ -138,10 +138,12 @@ function validateCandidate(directory, base, merge, head, git = execFileSync) {
   }
 }
 
-function runRegressions() {
+function runRegressions(spawn = spawnSync) {
   return checks.regressionResults(policy.regressionTests, file =>
-    spawnSync(process.execPath, [...process.execArgv, file], {
+    spawn(process.execPath, [...process.execArgv, file], {
       cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024, windowsHide: true,
+      // The existing browser fixtures construct local date literals in Japan time.
+      env: { ...process.env, TZ: 'Asia/Tokyo' },
     }));
 }
 
@@ -291,4 +293,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { inspectPage, inspectBranch, inspectWorkflowHealth, validateCandidate, report };
+module.exports = { inspectPage, inspectBranch, inspectWorkflowHealth, validateCandidate, runRegressions, report };
