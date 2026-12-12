@@ -69,6 +69,8 @@ function equal(actual, expected, label) {
     ['2027-01-01T07:00:00', 'closed', '年末年始休業'],
     ['2027-01-01T17:59:59.999', 'closed', '年末年始休業'],
     ['2027-01-02T07:00:00', 'possible', '営業時間内'],
+    ['2027-01-03T12:00:00', 'possible', '営業時間内'],
+    ['2027-01-04T12:00:00', 'possible', '営業時間内'],
     ['2027-02-10T12:00:00', 'closed', '定休日'],
     ['2027-02-11T07:00:00', 'possible', '営業時間内'],
     ['2027-02-11T18:00:00', 'closed', '営業時間外'],
@@ -89,10 +91,14 @@ function equal(actual, expected, label) {
   equal(run('diagnosisHoursDetails(bannai,new Date(),diagnosisShopStatus(bannai,new Date(),true))[1]'),
     '07:00〜15:00', 'Bannai diagnosis shows shortened hours');
   const bannaiSource = 'https://bannaisyokudou.jp/calander/';
-  for (const day of ['2026-12-30', '2026-12-31', '2027-02-11']) {
-    equal(run('getShopSpecialOpening(14,' + JSON.stringify(day) + ').sourceUrl'), bannaiSource, day + ' opening source');
-    equal(run('getShopSpecialOpening(14,' + JSON.stringify(day) + ').checkedOn'), '2026-12-04', day + ' opening checked date');
+  for (const day of ['2026-12-30', '2026-12-31']) {
+    const opening = 'getShopSpecialOpening(14,' + JSON.stringify(day) + ')';
+    equal(run(opening + '.sourceName'), '店頭カレンダー（現地確認）', day + ' storefront source');
+    equal(run(opening + '.checkedOn'), '2026-12-12', day + ' storefront checked date');
+    equal(run(opening + '.sourceUrl'), undefined, day + ' storefront source has no link');
   }
+  equal(run('getShopSpecialOpening(14,"2027-02-11").sourceUrl'), bannaiSource, 'February opening source');
+  equal(run('getShopSpecialOpening(14,"2027-02-11").checkedOn'), '2026-12-04', 'February opening checked date');
   for (const day of ['2027-01-01', '2027-04-29', '2027-05-05']) {
     equal(run('shopClosureOn(14,' + JSON.stringify(day) + ').sourceUrl'), bannaiSource, day + ' closure source');
     equal(run('shopClosureOn(14,' + JSON.stringify(day) + ').checkedOn'), '2026-12-04', day + ' closure checked date');
@@ -113,7 +119,14 @@ function equal(actual, expected, label) {
   equal(run('bannaiCard.laterNotices.open'), false, 'later dates start collapsed');
   equal(run('bannaiCard.laterNotices.children[1].children.length'), 3, 'Bannai remaining three entries are expandable');
   equal(run('noticeText(bannaiCard.laterNotices).includes("2027年5月5日")'), true, 'latest holiday in foldout');
-  equal(run('bannaiCard.scheduleNotice.querySelector(".shop-notice-source").children[0].href'), bannaiSource, 'Bannai official source link');
+  for (const index of [0, 1]) {
+    const notice = 'bannaiCard.scheduleNotice.children[0].children[' + index + ']';
+    equal(run(notice + '.querySelector(".shop-notice-source").textContent'),
+      '特別営業・休業情報の確認日：2026年12月12日。情報源：店頭カレンダー（現地確認）', 'Bannai storefront source on opening row');
+  }
+  const bannaiClosureRow = 'bannaiCard.scheduleNotice.children[0].children[2].querySelector(".shop-notice-source")';
+  equal(run(bannaiClosureRow + '.textContent'), '特別営業・休業情報の確認日：2026年12月4日', 'Bannai closure keeps earlier checked date');
+  equal(run(bannaiClosureRow + '.children[0].href'), bannaiSource, 'Bannai closure keeps official source link');
   equal(run('shopCards.find(item=>item.shop.id===1).scheduleNotice'), null, 'unaffected card has no notice');
   run('bannaiCard.laterNotices.open=true; const foldout=bannaiCard.laterNotices; refreshHours();');
   equal(run('foldout===bannaiCard.laterNotices && foldout.open'), true, 'routine refresh preserves open details');

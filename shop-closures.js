@@ -8,6 +8,11 @@ const bannaiCalendarSource = {
   sourceUrl: "https://bannaisyokudou.jp/calander/",
 };
 
+const bannaiStorefrontCalendarSource = {
+  checkedOn: "2026-12-12",
+  sourceName: "店頭カレンダー（現地確認）",
+};
+
 const homareScheduleSource = {
   checkedOn: "2026-12-07",
   sourceName: "店内掲示の営業予定表",
@@ -23,8 +28,8 @@ const shopSpecialOpenings = {
     },
   },
   14: {
-    "2026-12-30": { hours: "07:00-18:00", ...bannaiCalendarSource },
-    "2026-12-31": { hours: "07:00-15:00", ...bannaiCalendarSource },
+    "2026-12-30": { hours: "07:00-18:00", ...bannaiStorefrontCalendarSource },
+    "2026-12-31": { hours: "07:00-15:00", ...bannaiStorefrontCalendarSource },
     "2027-02-11": { hours: "07:00-18:00", ...bannaiCalendarSource },
   },
   75: {
