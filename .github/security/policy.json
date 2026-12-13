@@ -97,7 +97,16 @@
         "popupFile": "map-view.js",
         "sourceSha256": {
           "map-view.js": "485d42c7dd200b82db2d8c6b9256db12ba65999b552b12696c8e6c37e45c9263",
-          "app.js": "5008fd477f6293db125cd9bf7b2eda340c303570a1499a1598eb289576e301da"
+          "app.js": "5008fd477f6293db125cd9bf7b2eda340c303570a1499a1598eb289576e301da",
+          "index.html": "f21a36380c75fd2c1ba2bca111bc5c2e0027552f580ceef62ae6f881ab1c9a35"
+        },
+        "reviewedCandidate": {
+          "commit": "2cf6b26049f97df8709bce3fa178f824097872a6",
+          "sourceSha256": {
+            "map-view.js": "485d42c7dd200b82db2d8c6b9256db12ba65999b552b12696c8e6c37e45c9263",
+            "app.js": "7f65edf514b2f7f2292510e9909fdeed14c21db30d7a4f8f2bf6e46f18670684",
+            "index.html": "e43423030a4f9546a980f4450550c164147cc43bfb1fb8f651a3ba82a5305769"
+          }
         }
       }
     }

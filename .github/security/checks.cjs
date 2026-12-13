@@ -118,16 +118,27 @@ function knownOperationalFinding(findingsList, message, record, today) {
   }
 }
 
+function matchesReviewedSource(hashes, files, sourceHashes) {
+  if (!hashes || Object.keys(hashes).length !== files.length) return false;
+  return files.every(file => {
+    const sha = hashes[file];
+    return typeof sha === 'string' && sha.length === 64 && /^[a-f0-9]+$/.test(sha) &&
+      sourceHashes?.get(file) === sha;
+  });
+}
+
 function evaluateKnownAdvisory(advisory, library, context, stillCurrent) {
   const label = library.name + '@' + library.version + ' ' + advisory.cve + ' (' + advisory.id + ')';
   const record = advisory.assessment;
   const today = context.today ?? jstDate();
   const complete = currentAssessment(record, today);
-  const recordedFiles = Object.entries(record?.sourceSha256 ?? {});
-  const retainedCode = complete && recordedFiles.length > 0 && recordedFiles.every(([file, sha]) =>
-    context.sourceHashes?.get(file) === sha);
   const samePopup = complete && context.popupFiles?.size === 1 && context.popupFiles.has(record.popupFile);
-  if (!complete || !stillCurrent || record.version !== library.version || !retainedCode || !samePopup) {
+  const files = ['app.js', 'index.html', record?.popupFile];
+  const candidate = record?.reviewedCandidate;
+  const retainedCode = matchesReviewedSource(record?.sourceSha256, files, context.sourceHashes);
+  const reviewedCandidate = typeof candidate?.commit === 'string' && candidate.commit.length === 40 &&
+    /^[a-f0-9]+$/.test(candidate.commit) && matchesReviewedSource(candidate.sourceSha256, files, context.sourceHashes);
+  if (!complete || !stillCurrent || record.version !== library.version || !samePopup || (!retainedCode && !reviewedCandidate)) {
     return [
       findings.known(label),
       findings.unverified(label + ' requires reassessment (assessment, deadline, advisory or code changed)'),
