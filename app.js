@@ -311,14 +311,14 @@ function refreshHours() {
   shopCards.forEach(shopCard => {
     const { shop, status, hours, regularClosure, closure } = shopCard;
     const info = shopHoursStatus(shop, now);
-    status.textContent = info.label;
+    status.textContent = info.label === "営業時間不明" ? "営業情報確認中" : info.label;
     status.dataset.state = info.status;
     const relocating = info.closure?.type === "relocation";
     hours.parentElement.hidden = relocating;
     regularClosure.parentElement.hidden = relocating;
     const registeredHours = registeredHoursForDate(shop, clock, true);
     hours.textContent = info.specialOpening ? formatSpecialOpeningHours(info.specialOpening) :
-      registeredHours ? registeredHours.split(",").map(range => range.replace("-", "～")).join(" / ") : "登録なし";
+      registeredHours ? registeredHours.split(",").map(range => range.replace("-", "～")).join(" / ") : "確認中";
 
     closure.parentElement.hidden = !info.closure;
     if (info.closure) {
@@ -347,14 +347,14 @@ async function loadHolidays() {
 
 const weekdayLabels = ["日", "月", "火", "水", "木", "金", "土"];
 
-function regularClosureText(shop) {
+function regularClosureText(shop, fallback = "登録なし") {
   const formatDays = days => days.map(day => weekdayLabels[day]).join("・") + "曜";
   const parts = [];
   if (shop.closedDays?.length) parts.push(formatDays(shop.closedDays));
   if (shop.firstWeekdayClosed !== undefined) parts.push(`第1${weekdayLabels[shop.firstWeekdayClosed]}曜`);
   if (shop.winterClosedDays?.length) parts.push(`冬季は${formatDays(shop.winterClosedDays)}も休み`);
   if (shop.closedAfterHoliday) parts.push("祝日と重なる場合は翌日休");
-  return parts.join(" / ") || "登録なし";
+  return parts.join(" / ") || fallback;
 }
 
 function appendShopDetail(details, label, text = "") {
@@ -404,7 +404,7 @@ const shopCards = shopData.map(shop => {
   appendShopDetail(details, "地域", shop.area);
   if (shop.address) appendShopDetail(details, "住所", shop.address);
   const hours = appendShopDetail(details, "営業時間");
-  const regularClosure = appendShopDetail(details, "定休日", regularClosureText(shop));
+  const regularClosure = appendShopDetail(details, "定休日", regularClosureText(shop, "確認中"));
   const closure = appendShopDetail(details, "休業期間");
   let scheduleNotice = null;
   if (shopClosures[shop.id] || shopSpecialOpenings[shop.id]) {
