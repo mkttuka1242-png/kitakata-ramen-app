@@ -138,6 +138,87 @@ test('a tracked advisory source outage is blocking', async () => {
   assert.equal(result[0].blocking, true);
 });
 
+const reviewedCandidate = tracked.assessment.reviewedCandidate;
+
+function candidateContext() {
+  return {
+    ...reviewedContext(),
+    sourceHashes: new Map(Object.entries(reviewedCandidate.sourceSha256)),
+  };
+}
+
+async function assertAdvisoryBlocked(context, getJson = advisoryFixture()) {
+  const result = await checks.checkLibrary(leafy, getJson, context);
+  assert.ok(result.some(issue => issue.kind === 'UNVERIFIED' && issue.blocking));
+}
+
+test('the complete reviewed candidate is accepted through January 8 in Japan', async () => {
+  const result = await checks.checkLibrary(leafy, advisoryFixture(), {
+    ...candidateContext(), today: '2027-01-08',
+  });
+  assert.deepEqual(kinds(result), ['KNOWN']);
+  assert.equal(result[0].blocking, false);
+  assert.match(result[0].message, /2027-01-08/);
+});
+
+test('mixing the main and candidate hashes is blocking in either direction', async () => {
+  for (const [context, other] of [
+    [reviewedContext(), candidateContext()],
+    [candidateContext(), reviewedContext()],
+  ]) {
+    context.sourceHashes.set('index.html', other.sourceHashes.get('index.html'));
+    await assertAdvisoryBlocked(context);
+  }
+});
+
+test('each source hash must be present, valid, and reviewed for main and the candidate', async () => {
+  for (const makeContext of [reviewedContext, candidateContext]) {
+    for (const file of ['app.js', 'index.html', 'map-view.js']) {
+      const missing = makeContext();
+      missing.sourceHashes.delete(file);
+      await assertAdvisoryBlocked(missing);
+      for (const digest of ['invalid digest', 'f'.repeat(64)]) {
+        const changed = makeContext();
+        changed.sourceHashes.set(file, digest);
+        await assertAdvisoryBlocked(changed);
+      }
+    }
+  }
+});
+
+test('incomplete or malformed candidate policy data does not authorize candidate code', async t => {
+  const record = tracked.assessment;
+  t.after(() => { record.reviewedCandidate = reviewedCandidate; });
+  const { 'index.html': indexHash, ...incomplete } = reviewedCandidate.sourceSha256;
+  for (const entry of [
+    undefined,
+    { ...reviewedCandidate, commit: 'invalid' },
+    { ...reviewedCandidate, sourceSha256: incomplete },
+    { ...reviewedCandidate, sourceSha256: { ...incomplete, 'index.html': indexHash + '\n' } },
+  ]) {
+    record.reviewedCandidate = entry;
+    await assertAdvisoryBlocked(candidateContext());
+  }
+});
+
+test('the reviewed candidate still requires an active assessment and unchanged popup use', async () => {
+  await assertAdvisoryBlocked({ ...candidateContext(), today: '2027-01-09' });
+  await assertAdvisoryBlocked({ ...candidateContext(), popupFiles: new Set() });
+  await assertAdvisoryBlocked({ ...candidateContext(), popupFiles: new Set(['map-view.js', 'other.js']) });
+});
+
+test('advisory updates or API failures still block the reviewed candidate', async () => {
+  for (const updates of [{ modified: 'new update' }, { nvdModified: 'new update' }]) {
+    await assertAdvisoryBlocked(candidateContext(), advisoryFixture(updates));
+  }
+  for (const source of ['api.osv.dev', 'api.github.com/advisories?', tracked.id, 'nist.gov']) {
+    await assertAdvisoryBlocked(candidateContext(), async url => {
+      if (url.includes(source)) throw new Error('mock advisory outage');
+      return advisoryFixture()(url);
+    });
+  }
+});
+
 test('an advisory API outage and malformed response are unverified failures', async () => {
   const output = await checks.checkLibrary(otherLibrary, async url => {
     if (url.includes('osv.dev')) throw new Error('synthetic timeout');
