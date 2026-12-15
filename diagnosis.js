@@ -402,7 +402,7 @@ function diagnosisOpeningMessage(info, date, timing = visitTiming) {
     return today ? "本日は臨時休業です。" : "ご希望の日は臨時休業の予定です。";
   }
   if (!date) return "来店日が決まったら、営業時間をご確認ください。";
-  if (info?.specialOpening?.hoursUnconfirmed) return info.label;
+  if (info?.specialOpening?.hoursUnconfirmed || info?.status === "last-order-ended") return info.label;
   if (info?.specialOpening?.opensAt) {
     if (info.status === "unknown") return "閉店時刻が決まっていないため、ご希望の時刻の営業予定は確認できませんでした。";
     if (info.status === "possible") return "ご希望の日時は開店予定です。";
@@ -436,6 +436,7 @@ function showDiagnosisAlternatives(kind) {
     const groups = [
       ["possible", "ご希望の時間に営業予定のお店"],
       ["unknown", "営業予定がわからないお店"],
+      ["last-order-ended", "ラストオーダーが終了したお店"],
       ["closed", "定休日・営業時間外のお店"],
     ];
     for (const [state, label] of groups) {
@@ -552,14 +553,14 @@ function appendDiagnosisConditionNotices() {
   }
 }
 
-function formatDiagnosisHours(hours) {
-  return hours ? hours.replaceAll("-", "〜").replaceAll(",", " / ") : "わかりません";
+function formatDiagnosisHours(hours, note) {
+  return hours ? withHoursNote(formatServiceHours(hours), note) : "わかりません";
 }
 
 function usualDiagnosisHours(shop) {
   const lines = [];
   const add = (label, hours) => {
-    if (hours) lines.push((label ? label + " " : "") + formatDiagnosisHours(hours));
+    if (hours) lines.push((label ? label + " " : "") + formatDiagnosisHours(hours, shop.hoursNote));
   };
   if (shop.hoursByDay) {
     for (const day of [1, 2, 3, 4, 5, 6, 0]) add(weekdayLabels[day] + "曜", shop.hoursByDay[day]);
@@ -585,18 +586,11 @@ function diagnosisHoursDetails(shop, date, info) {
   if (!date || info.closure) return ["通常の営業時間", usualDiagnosisHours(shop)];
   if (info.specialOpening) return ["特別営業時間", formatSpecialOpeningHours(info.specialOpening)];
   const localDate = japanScheduleClock(date);
-  let displayDate = localDate;
-  if (!Number.isNaN(localDate.getTime())) {
-    const schedule = scheduleForDate(shop, localDate, true);
-    const minutes = localDate.getUTCHours() * 60 + localDate.getUTCMinutes();
-    const previous = previousScheduleDate(localDate, true);
-    if (!hoursMatch(schedule.hours, minutes) &&
-        hoursMatch(scheduleForDate(shop, previous, true).hours, minutes, true)) displayDate = previous;
-  }
+  const displayDate = info.previousDay ? previousScheduleDate(localDate, true) : localDate;
   const label = displayDate === localDate ? "営業時間" : "営業時間（前日から続く営業）";
   const specialOpening = getShopSpecialOpening(shop.id, dateKey(displayDate, true));
   return [label, specialOpening ? formatSpecialOpeningHours(specialOpening) :
-    formatDiagnosisHours(registeredHoursForDate(shop, displayDate, true))];
+    formatDiagnosisHours(registeredHoursForDate(shop, displayDate, true), shop.hoursNote)];
 }
 
 function diagnosisVisitLabel(date) {
@@ -743,12 +737,12 @@ diagnosisPanel.addEventListener("change", event => {
     : diagnosisOpeningMessage(info, closureDate, "later");
 });
 
-function getRouletteCandidates(date = new Date()) {
-  return shopData.filter((shop) => shop?.name && !getShopClosure(shop.id, date));
+function getRouletteCandidates(date = new Date(), onlyOpen = openFilter) {
+  return shopData.filter(shop => shop?.name && (onlyOpen ? isOpenNow(shop, date) : !getShopClosure(shop.id, date)));
 }
 
 function getDiagnosisCandidates(date = getDiagnosisClosureDate()) {
-  return getRouletteCandidates(date).filter(shop => !korakuenShopIds.has(shop.id));
+  return getRouletteCandidates(date, false).filter(shop => !korakuenShopIds.has(shop.id));
 }
 
 function pickRandomRamenShop(candidates = getRouletteCandidates()) {
@@ -837,7 +831,7 @@ function pickRecommendedRamenShop({ another = false } = {}) {
       ...shop,
       diagnosisReason: "ご希望の坂内食堂です。喜多方ラーメンの歴史を伝える老舗の一軒です。",
       diagnosisUnknown: Boolean(date) && info.status === "unknown",
-      diagnosisClosed: info.status === "closed",
+      diagnosisClosed: info.status === "closed" || info.status === "last-order-ended",
       diagnosisClosure: info.closure,
     };
   }
@@ -908,7 +902,8 @@ function showRandomRamenResult() {
 
   const now = new Date();
   let candidateDay = closureDateKey(now);
-  let candidates = getRouletteCandidates(now);
+  const onlyOpen = openFilter;
+  let candidates = getRouletteCandidates(now, onlyOpen);
   let shop = pickRandomRamenShop(candidates);
 
   if (!shop) {
@@ -935,9 +930,10 @@ function showRandomRamenResult() {
     rouletteTimer = null;
     const current = new Date();
     const day = closureDateKey(current);
-    if (day !== candidateDay) {
+    // 回転中に L.O. や閉店を迎えた店は、演出と当選の両方から外す。
+    if (onlyOpen || day !== candidateDay) {
       candidateDay = day;
-      candidates = getRouletteCandidates(current);
+      candidates = getRouletteCandidates(current, onlyOpen);
       if (!candidates.includes(shop)) shop = pickRandomRamenShop(candidates);
       if (!shop) {
         result.textContent = "紹介できる店舗がありません。";

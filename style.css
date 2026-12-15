@@ -119,6 +119,11 @@
       color: #245334;
     }
 
+    .shop-card .open-status[data-state="last-order-ended"] {
+      background: #fff0c7;
+      color: #704000;
+    }
+
     .shop-card .open-status[data-state="closed"] {
       background: #f6e5df;
       color: #80342a;

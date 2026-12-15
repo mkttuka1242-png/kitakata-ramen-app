@@ -127,7 +127,8 @@ function scheduleForDate(shop, date, utc = false) {
   if (shop.firstWeekdayClosed === day && monthDay <= 7 && !holiday) return { status: "closed", label: "定休日" };
   const weekend = day === 0 || day === 6 || holiday;
   const hours = hoursForDate(shop, date, weekend, utc);
-  return typeof hours === "string" ? { status: "possible", hours } : { status: "unknown", label: "営業時間不明" };
+  return typeof hours === "string" || (Array.isArray(hours) && hours.length)
+    ? { status: "possible", hours } : { status: "unknown", label: "営業時間不明" };
 }
 function parseHoursRange(range) {
   const match = range.trim().match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
@@ -136,21 +137,53 @@ function parseHoursRange(range) {
   if (startHour > 23 || startMinute > 59 || endHour > 24 || endMinute > 59 || (endHour === 24 && endMinute !== 0)) return null;
   return { start: startHour * 60 + startMinute, end: endHour * 60 + endMinute };
 }
-function hoursMatch(hours, minutes, previousDay = false) {
-  if (typeof hours !== "string") return false;
-  return hours.split(",").some(range => {
+// 各時間帯を営業開始日の0時からの分数で扱う。翌日1時は1500分。
+function servicePeriods(hours) {
+  const slots = typeof hours === "string" ? hours.split(",").map(range => ({ range })) : hours;
+  if (!Array.isArray(slots)) return [];
+  return slots.flatMap(slot => {
+    if (typeof slot?.range !== "string") return [];
+    const { range, lastOrder } = slot;
     const times = parseHoursRange(range);
-    if (!times) return false;
+    if (!times) return [];
     const { start, end } = times;
-    if (previousDay) return end <= start && minutes < end;
-    return end <= start ? minutes >= start : minutes >= start && minutes < end;
+    const close = end <= start ? end + 1440 : end;
+    const period = { range, start, close };
+    if (typeof lastOrder === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(lastOrder)) {
+      const [hour, minute] = lastOrder.split(":").map(Number);
+      let cutoff = hour * 60 + minute;
+      if (cutoff < start) cutoff += 1440;
+      if (cutoff <= close) Object.assign(period, { lastOrder, cutoff });
+    }
+    return [period];
   });
 }
+
+function serviceStatusAt(hours, minutes, previousDay = false) {
+  const time = previousDay ? minutes + 1440 : minutes;
+  const period = servicePeriods(hours).find(({ start, close }) => start <= time && time < close);
+  if (!period) return null;
+  if (period.cutoff !== undefined && time >= period.cutoff) {
+    return { status: "last-order-ended", label: "ラストオーダー終了" };
+  }
+  return { status: "possible", label: "営業時間内" };
+}
+
+function formatServiceHours(hours, separator = "〜") {
+  return servicePeriods(hours).map(({ range, lastOrder }) =>
+    withHoursNote(range.replace("-", separator), lastOrder && "L.O. " + lastOrder)
+  ).join(" / ");
+}
+
+function withHoursNote(hours, note) {
+  return note ? hours + "（" + note + "）" : hours;
+}
+
 function formatSpecialOpeningHours(opening) {
   if (opening.hoursUnconfirmed) return "営業予定（営業時間未確認）";
   const hours = opening.opensAt ? opening.opensAt + "から" :
-    opening.hours.replaceAll("-", "〜").replaceAll(",", " / ");
-  return opening.note ? hours + "（" + opening.note + "）" : hours;
+    formatServiceHours(opening.hours);
+  return withHoursNote(hours, opening.note);
 }
 
 function specialOpeningStatus(opening, clock, checkTime) {
@@ -165,8 +198,9 @@ function specialOpeningStatus(opening, clock, checkTime) {
     const start = hour * 60 + minute;
     if (minutes > start) return { ...info, status: "unknown", label: "閉店時刻未定" };
     if (minutes === start) return { ...info, status: "possible", label: "開店予定" };
-  } else if (hoursMatch(opening.hours, minutes)) {
-    return { ...info, status: "possible", label: "営業時間内" };
+  } else {
+    const current = serviceStatusAt(opening.hours, minutes);
+    if (current) return { ...info, ...current };
   }
   return { ...info, status: "closed", label: "営業時間外" };
 }
@@ -180,15 +214,28 @@ function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false
   if (specialOpening) return specialOpeningStatus(specialOpening, clock, checkTime);
   const today = scheduleForDate(shop, clock, true);
   const hasClosedDays = Array.isArray(shop.closedDays) || shop.firstWeekdayClosed !== undefined || Array.isArray(shop.winterClosedDays);
-  const possible = hours => requireClosedDays && !hasClosedDays
-    ? { status: "unknown", label: "判定できません" }
-    : { status: "possible", label: "営業時間内" };
-  if (!checkTime) return today.status === "possible" ? (requireClosedDays && !hasClosedDays ? possible(today.hours) : { status: "possible", label: "営業時間：" + today.hours + "" }) : today;
+  const needsClosureInfo = requireClosedDays && !hasClosedDays;
+  const unknown = { status: "unknown", label: "判定できません" };
+  if (!checkTime) {
+    if (today.status !== "possible") return today;
+    if (needsClosureInfo) return unknown;
+    const text = typeof today.hours === "string" ? today.hours : formatServiceHours(today.hours);
+    return { status: "possible", label: "営業時間：" + text };
+  }
   const minutes = clock.getUTCHours() * 60 + clock.getUTCMinutes();
-  if (hoursMatch(today.hours, minutes)) return possible(today.hours);
+  const current = serviceStatusAt(today.hours, minutes);
+  if (current) return needsClosureInfo ? unknown : current;
   const previous = previousScheduleDate(clock, true);
   const yesterday = scheduleForDate(shop, previous, true);
-  if (hoursMatch(yesterday.hours, minutes, true)) return possible(yesterday.hours);
+  const overnight = serviceStatusAt(yesterday.hours, minutes, true);
+  if (overnight) {
+    const result = needsClosureInfo ? unknown : overnight;
+    // 従来の文字列の店舗は一覧の当日欄を維持し、L.O.付きの深夜営業は前日の枠を表示する。
+    if (Array.isArray(yesterday.hours)) {
+      return { ...result, previousDay: true, overnightHours: yesterday.hours, overnightOpening: yesterday.specialOpening };
+    }
+    return { ...result, previousDay: true };
+  }
   if (today.status === "unknown" || yesterday.status === "unknown") return { status: "unknown", label: today.label === "営業時間不明" ? "営業時間不明" : "判定できません" };
   return { status: "closed", label: today.status === "closed" ? today.label : "営業時間外" };
 }
@@ -199,12 +246,7 @@ function specialOpeningEndsAt(day, opening, shopId) {
   const midnight = Date.parse(day + "T00:00:00Z");
   if (!opening.hours) return midnight + 24 * 60 * 60 * 1000;
   let lastMinute = 0;
-  for (const range of opening.hours.split(",")) {
-    const times = parseHoursRange(range);
-    if (!times) continue;
-    const { start, end } = times;
-    lastMinute = Math.max(lastMinute, end <= start ? end + 1440 : end);
-  }
+  for (const { close } of servicePeriods(opening.hours)) lastMinute = Math.max(lastMinute, close);
   if (lastMinute > 1440) {
     const nextDay = dateKey(new Date(midnight + 24 * 60 * 60 * 1000), true);
     if (shopClosureOn(shopId, nextDay) || getShopSpecialOpening(shopId, nextDay)) lastMinute = 1440;
@@ -316,9 +358,10 @@ function refreshHours() {
     const relocating = info.closure?.type === "relocation";
     hours.parentElement.hidden = relocating;
     regularClosure.parentElement.hidden = relocating;
-    const registeredHours = registeredHoursForDate(shop, clock, true);
-    hours.textContent = info.specialOpening ? formatSpecialOpeningHours(info.specialOpening) :
-      registeredHours ? registeredHours.split(",").map(range => range.replace("-", "～")).join(" / ") : "確認中";
+    const opening = info.specialOpening ?? info.overnightOpening;
+    const registeredHours = info.overnightHours ?? registeredHoursForDate(shop, clock, true);
+    hours.textContent = opening ? formatSpecialOpeningHours(opening) :
+      registeredHours ? withHoursNote(formatServiceHours(registeredHours, "～"), shop.hoursNote) : "確認中";
 
     closure.parentElement.hidden = !info.closure;
     if (info.closure) {
@@ -354,7 +397,7 @@ function regularClosureText(shop, fallback = "登録なし") {
   if (shop.firstWeekdayClosed !== undefined) parts.push(`第1${weekdayLabels[shop.firstWeekdayClosed]}曜`);
   if (shop.winterClosedDays?.length) parts.push(`冬季は${formatDays(shop.winterClosedDays)}も休み`);
   if (shop.closedAfterHoliday) parts.push("祝日と重なる場合は翌日休");
-  return parts.join(" / ") || fallback;
+  return parts.join(" / ") || (shop.closedDays?.length === 0 ? "なし" : fallback);
 }
 
 function appendShopDetail(details, label, text = "") {
@@ -677,4 +720,11 @@ document.getElementById("share-native").addEventListener("click", async () => {
 });
 refreshHours();
 loadHolidays();
-setInterval(refreshHours, 60000);
+// 画面を開いた秒数にかかわらず、時刻の境界で一覧と地図を更新する。
+let displayedMinute = Math.floor(Date.now() / 60000);
+setInterval(() => {
+  const minute = Math.floor(Date.now() / 60000);
+  if (minute === displayedMinute) return;
+  displayedMinute = minute;
+  refreshHours();
+}, 1000);

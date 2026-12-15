@@ -1,3 +1,11 @@
+const kofukuHoursSource = {
+  checkedOn: "2026-12-10",
+  sourceName: "店頭・店内メニュー（現地確認）",
+};
+const kofukuHoursNote = "スープがなくなり次第終了";
+
+// hours は従来の文字列、または営業時間帯ごとの { range, lastOrder? } の配列。
+// 曜日別・期間別・特別営業も同じ形式で、確認できた時間帯だけに lastOrder を付ける。
     const shopData = [
       { id: 1, name: "赤れんが", area: "喜多方（岩月町）", color: "red", hours: "11:00-15:00", springToAutumnWeekendHours: "08:00-15:00" },
       { id: 2, name: "ラーメン一平", area: "喜多方（松山町）", color: "red", hours: "07:00-16:00", closedDays: [3] },
@@ -17,7 +25,7 @@
       { id: 16, name: "たんぽぽ亭", area: "喜多方（市街地）", color: "red", hours: "11:00-20:00", closedDays: [2], closedAfterHoliday: true },
       { id: 17, name: "大安食堂", area: "喜多方（市街地）", color: "red" },
       { id: 18, name: "ラーメンSHOPくるくる軒", area: "喜多方（市街地）", color: "red", hours: "11:00-14:30,17:00-20:00", closedDays: [1], closedAfterHoliday: true },
-      { id: 19, name: "来夢", area: "喜多方（市街地）", color: "red", hours: "11:00-21:00" },
+      { id: 19, name: "来夢", area: "喜多方（市街地）", color: "red", hours: [{ range: "11:00-21:00", lastOrder: "20:45" }], closedDays: [] },
       { id: 20, name: "いそべ食堂", area: "喜多方（熊倉町）", color: "red", hours: "11:00-14:00" },
       { id: 21, name: "本家大みなと味平", area: "喜多方（関柴町）", color: "red", hours: "07:00-15:00", closedDays: [2], closedAfterHoliday: true },
       { id: 22, name: "櫻井食堂", area: "喜多方（市街地）", color: "red", hours: "08:00-19:00", closedDays: [4] },
@@ -48,7 +56,7 @@
         ],
       },
       { id: 44, name: "けいこのぎょうざや", area: "喜多方（市街地）", color: "blue" },
-      { id: 45, name: "香福", area: "喜多方（市街地）", color: "blue" },
+      { id: 45, name: "香福", area: "喜多方（市街地）", color: "blue", hours: "07:30-14:00", closedDays: [2], hoursNote: kofukuHoursNote, hoursSource: kofukuHoursSource },
       { id: 46, name: "喜多方ラーメン 心美", area: "喜多方（市街地）", color: "blue", hours: "11:30-13:30,17:00-19:30" },
       { id: 47, name: "台湾料理 広源", area: "喜多方（市街地）", color: "blue", hours: "11:00-14:30,17:00-23:00", closedDays: [2] },
       { id: 48, name: "石亭みよし", area: "喜多方（市街地）", color: "blue" },
