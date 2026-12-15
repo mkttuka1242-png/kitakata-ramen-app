@@ -28,7 +28,16 @@
 
 PR #24のコミット `2cf6b26049f97df8709bce3fa178f824097872a6` を再評価しました。店舗カードの表示文言、説明文、`app.js` のキャッシュ更新用の値が変更対象です。地図は引き続き `map-view.js` で `textContent` を使って作ったDOM要素をポップアップに渡し、`app.js` の地図リンクは固定のHTTPS宛先にエンコード済みの検索値を渡します。Leafletの参照先・バージョンと、GitHub Advisory Database・NVDの記録は既存評価と一致しています。
 
-保守PRは現行baseのゲートと候補側の回帰テストで確認します。保守PR反映後、PR #24を最新 `main` に追従させ、統合候補の3ファイルが再評価済みのハッシュに一致し、必須チェック2件が成功したことを確認します。
+#### 2026年12月16日　年末年始の営業情報とラストオーダー判定
+
+- GitHub の `main`（`28e8e434569e12a9afb3cf6998dda7e8368263ed`）の3ファイルをGitの内容からLFに正規化して再計算し、PR #24の評価済み候補と一致した組を `sourceSha256` に移しました。そこから8ファイルを変更した `8e4f27ed3cc73e710633ce7e188686659d1f0ea4` の組を `reviewedCandidate` に記録しました。各組の値は同じディレクトリの `policy.json` にあります。
+- [GitHub Advisory Database](https://github.com/advisories/GHSA-h5cx-hfj5-x8v3)（更新 `2026-04-21T18:31:51Z`、取り下げなし、未審査）と [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-69993)（最終更新 `2026-11-11T23:10:00.263`、Modified）で同じCVE-2025-69993を確認しました。Leaflet 1.9.4は引き続き対象で、[npm の latest](https://registry.npmjs.org/leaflet/latest) も1.9.4でした。未信頼の文字列を `bindPopup` でHTMLとして扱うとXSSの危険があります。
+- 両版とも `map-view.js` でDOM要素を組み立てて `bindPopup` に渡し、店名、所在地、営業状態を `textContent` で設定します。候補の地図の変更は、表示条件に `last-order-ended` を加えた1行です。`app.js` が返す固定文言「ラストオーダー終了」も同じ経路を通ります。`index.html` の説明文とキャッシュ更新に伴うLeafletの参照先・バージョンの変更はありません。
+- 座標は全95店舗で両版が一致し、緯度・経度の範囲内でした。マーカー作成前に両値を `Number.isFinite` で確認します。ポップアップの地図リンクは `https://www.google.com/maps/search/` に固定し、検索値を `encodeURIComponent` で処理します。新しいタブには `rel="noopener noreferrer"` を指定します。
+- 来夢の通常営業（`/shop/`）と年末年始休業（`/news/310/`）は静的な出典です。休業のお知らせのリンクは地図とは別で、同じ新規タブの保護を使います。`https://www.umai-kitakata.co.jp` の許可は `shop-closures.js` のみに追加します。検査単位はオリジンで、パスやリンク先の内容までは保証しません。
+- この利用範囲で未信頼のHTMLがポップアップに渡る経路は見つかりませんでした。既知の問題として扱い、2027年1月8日までに修正版の有無と利用箇所を再確認します。公開情報、入力経路、依存バージョン、対象ソースに変更があればその時点で再評価します。
+
+保守PRでは現行baseのゲートと候補側の回帰テストを確認します。保守案の反映後、営業情報のPRを最新の `main` に追従させ、統合候補で両チェックの成功を確認します。`reviewedCandidate.commit` は評価元の記録で、照合処理はその書式と3ファイルの組を確認します。PRのbase・head・統合コミットの関係はゲートで別途検証します。
 
 異常または未確認はActionsの失敗とジョブ要約に出ます。GitHubの個人通知設定でActionsのメールまたはWeb通知を有効にできます。定期実行の通知先と初回の受信は導入後に確認してください。秘密に一致した値や外部URL、テストの生出力はログに出しません。
 
