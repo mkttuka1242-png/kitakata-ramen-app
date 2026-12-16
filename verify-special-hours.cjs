@@ -8,9 +8,330 @@ function equal(actual, expected, label) {
   checks++;
 }
 
+// 実行時に読み飛ばされる不正な登録も、公開前には店舗と時間帯を特定して失敗させる。
+function validateRegisteredHours(shops, openings, servicePeriods) {
+  function validateSlots(slots, path) {
+    if (!Array.isArray(slots)) return; // 従来の営業時間文字列は対象外
+    assert.ok(slots.length, path + ' 営業時間帯がありません');
+    const periods = slots.map((slot, index) => {
+      const [period] = servicePeriods([slot]);
+      const field = `${path}[${index}]`;
+      assert.ok(period, field + ' 営業時間帯が不正です');
+      if (Object.hasOwn(slot, 'lastOrder')) {
+        assert.ok(period.cutoff > period.start && period.cutoff <= period.close,
+          `${field}.lastOrder が不正です（${slot.lastOrder} / ${slot.range}）`);
+      }
+      return period;
+    });
+    // 開店順に並べたコピーで、最終枠と翌日の先頭枠も比較する。閉店と次の開店の一致は許可。
+    periods.sort((a, b) => a.start - b.start);
+    for (const [i, period] of periods.entries()) {
+      const next = periods[i + 1] ?? periods[0];
+      const nextStart = next.start + (i + 1 === periods.length ? 1440 : 0);
+      assert.ok(period.close <= nextStart, `${path} 営業時間帯が重複しています（${period.range} / ${next.range}）`);
+    }
+  }
+
+  for (const shop of shops) {
+    const path = `店舗ID ${shop.id}`;
+    for (const key of ['hours', 'hoursWeekday', 'hoursWeekend', 'winterHours', 'winterHoursWeekday',
+      'winterHoursWeekend', 'springToAutumnWeekendHours']) {
+      validateSlots(shop[key], path + '.' + key);
+    }
+    for (const [day, hours] of Object.entries(shop.hoursByDay ?? {})) {
+      validateSlots(hours, `${path}.hoursByDay[${day}]`);
+    }
+    for (const [i, period] of (shop.hoursPeriods ?? []).entries()) {
+      validateSlots(period.hours, `${path}.hoursPeriods[${i}].hours`);
+    }
+  }
+  for (const [id, days] of Object.entries(openings)) {
+    for (const [day, opening] of Object.entries(days)) {
+      validateSlots(opening.hours, `店舗ID ${id}.shopSpecialOpenings[${day}].hours`);
+    }
+  }
+}
+
+function verifyRegisteredHours(run) {
+  const validate = (shops, openings = {}) => validateRegisteredHours(shops, openings, run('servicePeriods'));
+  validate(run('shopData'), run('shopSpecialOpenings'));
+  checks++;
+
+  const invalid = (shops, openings, error) => {
+    assert.throws(() => validate(shops, openings), error);
+    checks++;
+  };
+  for (const lastOrder of ['12:75', '24:00', '10:59', '11:00', '14:01', '', null, 1230]) {
+    invalid([{ id: 101, hours: [{ range: '11:00-14:00', lastOrder }] }], {}, /店舗ID 101\.hours\[0\]\.lastOrder/);
+  }
+  const overlap = [{ range: '13:00-15:00' }, { range: '11:00-14:00', lastOrder: '12:30' }];
+  invalid([{ id: 101, hours: overlap }], {}, /hours .*重複/);
+  invalid([{ id: 101, hoursByDay: { 2: overlap } }], {}, /hoursByDay\[2\] .*重複/);
+  invalid([{ id: 101, hoursPeriods: [{ hours: overlap }] }], {}, /hoursPeriods\[0\]\.hours .*重複/);
+  invalid([{ id: 101, winterHoursWeekend: [{ range: '18:00-02:00', lastOrder: '02:01' }] }], {}, /lastOrder/);
+  invalid([], { 101: { '2027-01-01': { hours: [{ range: '18:00-02:00' }, { range: '01:00-03:00' }] } } },
+    /shopSpecialOpenings\[2027-01-01\]\.hours .*重複/);
+  validate([{ id: 101, hours: [{ range: '18:00-02:00', lastOrder: '01:30' }, { range: '02:00-04:00' }] }]);
+  checks++;
+
+  const regular = run('raimuHoursSource');
+  equal(regular.sourceUrl, 'https://www.umai-kitakata.co.jp/shop/', 'Raimu ordinary hours source');
+  const holiday = run('shopClosureOn(19, "2026-12-31")');
+  equal(holiday.sourceUrl, 'https://www.umai-kitakata.co.jp/news/310/', 'Raimu holiday closure source');
+  for (const record of [regular, holiday]) {
+    equal(record.checkedOn, '2026-12-08', 'Raimu verification date ' + record.sourceUrl);
+    equal(record.sourceName, '来夢公式サイト', 'Raimu source name ' + record.sourceUrl);
+  }
+}
+
+function openTestMap(app) {
+  const markers = [];
+  const visibleMarkers = new Set();
+  const markerLayer = {
+    addTo() { return this; },
+    clearLayers() { visibleMarkers.clear(); },
+  };
+  app.sandbox.L = {
+    map: () => ({ setView() { return this; }, invalidateSize() {} }),
+    tileLayer: () => ({ on() {}, addTo() {} }),
+    layerGroup: () => markerLayer,
+    marker() {
+      const marker = {
+        bindPopup(content) { this.popup = content; },
+        setOpacity() {},
+        addTo() { visibleMarkers.add(this); },
+      };
+      markers.push(marker);
+      return marker;
+    },
+  };
+  app.run(require('node:fs').readFileSync(require('node:path').join(__dirname, 'map-view.js'), 'utf8'));
+  app.get('view-map').click();
+  app.runTimers();
+  const markerFor = name => markers.find(marker => marker.popup.children[0].textContent === name);
+  return { markerFor, visibleMarkers };
+}
+
+async function verifyNewYearHours(fail) {
+  const stored = '[19,45,62]';
+  const app = await boot({ fail, now: '2026-12-15T12:00:00+09:00', stored, timers: true });
+  const { run, get, setNow, storage } = app;
+  const { markerFor, visibleMarkers } = openTestMap(app);
+  run(`const cardFor = id => shopCards.find(entry => entry.shop.id === id);
+    const recommendOnly = id => {
+      visitTiming = "now";
+      diagnosisPurpose = "quick";
+      shownDiagnosisShops.clear();
+      shopData.filter(shop => shop.id !== id).forEach(shop => shownDiagnosisShops.add(shop.id));
+      return pickRecommendedRamenShop()?.id;
+    };`);
+  const cardFor = id => run(`cardFor(${id})`);
+  const sourceFor = id => cardFor(id).scheduleNotice.querySelector('.shop-notice-source');
+  const kofuku = cardFor(45), raimu = cardFor(19), lala = cardFor(62);
+  const unconfirmed = '営業予定（営業時間未確認）';
+  const soup = 'スープがなくなり次第終了';
+  const onSite = '店頭・店内メニュー（現地確認）';
+  equal(kofuku.shop.hoursSource.checkedOn, '2026-12-10', 'Kofuku regular hours verification');
+  equal(kofuku.shop.hoursSource.sourceName, onSite, 'Kofuku regular hours source');
+  equal(sourceFor(45).textContent, '特別営業・休業情報の確認日：2026年12月10日。情報源：' + onSite, 'Kofuku source');
+  equal(sourceFor(19).textContent, '特別営業・休業情報の確認日：2026年12月8日。情報源：来夢公式サイト', 'Raimu verified source');
+  equal(sourceFor(19).children[0].href, 'https://www.umai-kitakata.co.jp/news/310/', 'Raimu notice');
+  equal(sourceFor(62).children[0].href, 'https://www.instagram.com/lala_gottsuo/', 'Lala schedule link');
+  equal(sourceFor(62).textContent, '特別営業・休業情報の確認日：2026年12月14日。情報源：公式Instagram（2026年12月1日投稿）', 'Lala source');
+  for (const id of [19, 62]) equal(sourceFor(id).children[0].rel, 'noopener noreferrer', 'source link isolation');
+  equal(run('Object.keys(shopSpecialOpenings[45]).join()'), '2026-12-20,2026-12-27', 'only current Sundays');
+  equal(run('shopClosureOn(45, "2026-12-14")'), null, 'no expired Kofuku closure');
+  equal(kofuku.regularClosure.textContent, '火曜', 'Kofuku weekly closure');
+  equal(raimu.regularClosure.textContent, 'なし', 'Raimu no weekly closure');
+  equal(cardFor(17).regularClosure.textContent, '確認中', 'unknown closure keeps wording');
+  equal(cardFor(17).hours.textContent, '確認中', 'unknown hours keep wording');
+  if (!fail) equal(cardFor(17).status.textContent, '営業情報確認中', 'unknown status keeps wording');
+
+  function check(id, instant, state, label, popup = false) {
+    setNow(instant + '+09:00');
+    run('refreshHours()');
+    const context = id + ' ' + instant + (fail ? ' offline' : '');
+    const card = cardFor(id);
+    const marker = markerFor(card.shop.name);
+    equal(card.status.dataset.state, state, context + ' state');
+    equal(card.status.textContent, label, context + ' listing');
+    equal(visibleMarkers.has(marker), true, context + ' unfiltered marker');
+    equal(marker.popup.children[2].textContent, popup ? label : '', context + ' popup');
+    const info = run(`diagnosisShopStatus(cardFor(${id}).shop, new Date(), true)`);
+    equal(info.status, state, context + ' timed diagnosis');
+    equal(info.label, label, context + ' diagnosis label');
+    equal(run(`recommendOnly(${id})`), state === 'possible' ? id : undefined, context + ' quick pick');
+    get('filter-open').click();
+    equal(run(`getRouletteCandidates().some(shop => shop.id === ${id})`), state === 'possible', context + ' filtered roulette');
+    equal(card.card.hidden, state !== 'possible', context + ' filtered card');
+    equal(visibleMarkers.has(marker), state === 'possible', context + ' filtered marker');
+    get('filter-all').click();
+  }
+  function regular(id, instant, label) {
+    if (fail) return check(id, instant, 'unknown', '判定できません');
+    if (label === 'ラストオーダー終了') return check(id, instant, 'last-order-ended', label, true);
+    check(id, instant, label === '営業時間内' ? 'possible' : 'closed', label);
+  }
+
+  regular(45, '2026-12-15T12:00:00', '定休日');
+  for (const day of ['2026-12-20', '2026-12-27']) {
+    for (const [time, open] of [
+      ['07:59:59.999', false], ['08:00:00', true], ['13:59:59.999', true], ['14:00:00', false],
+    ]) {
+      check(45, day + 'T' + time, open ? 'possible' : 'closed', open ? '営業時間内' : '営業時間外');
+      equal(kofuku.scheduleNotice.dataset.entries.includes(day), time !== '14:00:00', day + ' notice expiry');
+    }
+    equal(kofuku.hours.textContent, '08:00〜14:00（' + soup + '）', day + ' special hours');
+    equal(run('diagnosisShopStatus(cardFor(45).shop, new Date()).label'), '営業時間：' + kofuku.hours.textContent, day + ' day only');
+  }
+  for (const id of [19, 45]) {
+    for (const instant of ['2026-12-31T00:00:00', '2026-12-31T12:00:00', '2026-12-31T20:45:00',
+      '2027-01-01T00:00:00', '2027-01-01T20:50:00', '2027-01-01T23:59:59.999']) {
+      check(id, instant, 'closed', '年末年始休業', true);
+      equal(run(`diagnosisShopStatus(cardFor(${id}).shop, new Date()).label`), '年末年始休業', instant + ' date-only closure');
+    }
+    equal(cardFor(id).scheduleNotice.parentElement.hidden, false, 'notice through Jan 1');
+    regular(id, '2027-01-02T00:00:00', '営業時間外');
+    equal(cardFor(id).scheduleNotice.parentElement.hidden, true, 'notice gone at midnight JST');
+  }
+  for (const day of ['2026-12-30', '2027-01-02']) {
+    for (const [time, label] of [
+      ['07:29:59.999', '営業時間外'], ['07:30:00', '営業時間内'],
+      ['13:59:59.999', '営業時間内'], ['14:00:00', '営業時間外'],
+    ]) regular(45, day + 'T' + time, label);
+    equal(kofuku.hours.textContent, '07:30～14:00（' + soup + '）', day + ' normal hours');
+    equal(run('usualDiagnosisHours(cardFor(45).shop)'), '07:30〜14:00（' + soup + '）', day + ' diagnosis soup note');
+    for (const [time, label] of [
+      ['10:59:59', '営業時間外'], ['10:59:59.999', '営業時間外'], ['11:00:00', '営業時間内'],
+      ['20:44:59', '営業時間内'], ['20:44:59.999', '営業時間内'], ['20:45:00', 'ラストオーダー終了'],
+      ['20:59:59', 'ラストオーダー終了'], ['20:59:59.999', 'ラストオーダー終了'], ['21:00:00', '営業時間外'],
+    ]) regular(19, day + 'T' + time, label);
+    equal(raimu.hours.textContent, '11:00～21:00（L.O. 20:45）', 'Raimu last order');
+    equal(run('diagnosisHoursDetails(cardFor(19).shop, new Date(), diagnosisShopStatus(cardFor(19).shop, new Date(), true))[1]'),
+      '11:00〜21:00（L.O. 20:45）', 'Raimu diagnosis last order');
+  }
+
+  regular(62, '2026-12-30T12:00:00', '営業時間内');
+  const days = ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  equal(run('Object.keys(shopSpecialOpenings[62]).join()'), days.join(), 'exact Lala dates');
+  for (const day of days) {
+    for (const time of ['00:00:00', '10:00:00', '12:00:00', '15:00:00', '23:59:59.999']) {
+      check(62, day + 'T' + time, 'unknown', unconfirmed, true);
+      equal(lala.hours.textContent, unconfirmed, day + ' no ordinary hours shown');
+      equal(run('diagnosisHoursDetails(cardFor(62).shop, new Date(), diagnosisShopStatus(cardFor(62).shop, new Date(), true))[1]'),
+        unconfirmed, day + ' no ordinary hours in diagnosis');
+    }
+    const plan = run('diagnosisShopStatus(cardFor(62).shop, new Date())');
+    equal(plan.status, 'possible', day + ' date-only plan');
+    equal(plan.label, unconfirmed, day + ' date-only wording');
+    equal(lala.scheduleNotice.dataset.entries.includes(day), true, day + ' still announced');
+  }
+  for (const instant of ['2027-01-04T00:00:00', '2027-01-04T12:00:00', '2027-01-05T12:00:00', '2027-01-06T23:59:59.999']) {
+    check(62, instant, 'closed', '休業', true);
+    equal(lala.scheduleNotice.dataset.entries.includes('hoursUnconfirmed'), false, 'no expired announcements');
+  }
+  regular(62, '2027-01-07T00:00:00', '営業時間外');
+  equal(lala.scheduleNotice.parentElement.hidden, true, 'Lala closure notice expired');
+  regular(62, '2027-01-07T10:00:00', '営業時間内');
+  regular(62, '2027-01-07T15:00:00', '営業時間外');
+  regular(62, '2027-01-18T12:00:00', '定休日');
+  equal(storage.get('kitakata-ramen-visited-v1'), stored, 'visits unchanged');
+}
+
+async function verifyLastOrderPeriods() {
+  const { run, setNow, get, runTimers } = await boot({ timers: true, now: '2027-01-02T20:44:59+09:00' });
+  const at = instant => { setNow(instant + '+09:00'); run('refreshHours()'); };
+  const raimu = run('shopCards.find(entry => entry.shop.id === 19)');
+  equal(run('Object.hasOwn(shopData.find(shop => shop.id === 19), "hoursNote")'), false, 'no duplicate L.O. note');
+  get('filter-open').click();
+  run(`const pool = getRouletteCandidates();
+    const draw = (pool.findIndex(shop => shop.id === 19) + 0.5) / pool.length;
+    Math.random = () => draw;`);
+  equal(run('pickRandomRamenShop().id'), 19, 'filtered draw before cutoff');
+  get('start-roulette').click();
+  at('2027-01-02T20:45:00');
+  runTimers();
+  const result = get('diagnosis-panel').children.at(-1).textContent;
+  equal(result.includes('本日の運命のお店'), true, 'filtered roulette finishes');
+  equal(result.includes('来夢'), false, 'redraw when L.O. passes during spin');
+  equal(run('getRouletteCandidates().some(shop => shop.id === 19)'), false, 'filtered roulette after cutoff');
+  equal(run('getDiagnosisCandidates().some(shop => shop.id === 19)'), true, 'filter does not restrict undated candidates');
+  run(`shownDiagnosisShops.clear();
+    shopData.filter(shop => shop.id !== 19).forEach(shop => shownDiagnosisShops.add(shop.id));
+    diagnosisPurpose = "quick"; visitTiming = "later-dated"; laterVisitDay = "2027-01-03";
+    laterVisitSlot = "night";`);
+  equal(run('pickRecommendedRamenShop()?.id'), 19, 'future time before L.O. independent of open filter');
+  run('shopSpecialOpenings[19] = {"2027-01-03": {hours: [{range: "11:00-20:00", lastOrder: "19:00"}]}};');
+  equal(run('pickRecommendedRamenShop()?.id'), undefined, 'dated recommendation excluded at special L.O.');
+  run('delete shopSpecialOpenings[19]; visitTiming = "undecided"; diagnosisPurpose = "new";');
+  equal(run('pickRecommendedRamenShop()?.id'), 19, 'undated recommendation after L.O.');
+  equal(run('usualDiagnosisHours(shopData.find(shop => shop.id === 19))'), '11:00〜21:00（L.O. 20:45）', 'undated L.O. display');
+  get('filter-all').click();
+  equal(raimu.card.hidden, false, 'unfiltered list after L.O.');
+  equal(run('getRouletteCandidates().some(shop => shop.id === 19)'), true, 'ordinary draw remains unrestricted');
+  equal(raimu.hours.textContent, '11:00～21:00（L.O. 20:45）', 'closing time still visible');
+
+  // Test-only schedules cover different slots, including an overnight L.O. on either side of midnight.
+  run(`const sample = {
+    id: 110, closedDays: [],
+    hours: [{ range: "11:00-14:00", lastOrder: "13:30" }, { range: "17:00-21:00", lastOrder: "20:15" }],
+    hoursByDay: {
+      1: [{ range: "18:00-02:00", lastOrder: "01:30" }],
+      2: [{ range: "18:00-02:00", lastOrder: "23:45" }],
+      3: [{ range: "11:00-14:00" }, { range: "17:00-21:00", lastOrder: "20:30" }]
+    }
+  };
+  shopSpecialOpenings[sample.id] = {
+    "2027-01-07": { hours: "11:00-22:00" },
+    "2027-01-08": { hours: [{ range: "11:00-18:00", lastOrder: "17:15" }] },
+    "2027-01-09": { hoursUnconfirmed: true },
+    "2027-01-10": { hours: [{ range: "18:00-02:00", lastOrder: "01:00" }] }
+  };
+  const sampleStatus = () => shopHoursStatus(sample, new Date());
+  const sampleDetails = () => diagnosisHoursDetails(sample, new Date(), sampleStatus())[1];`);
+  for (const [instant, state] of [
+    ['01-03T13:29:59', 'possible'], ['01-03T13:30:00', 'last-order-ended'],
+    ['01-03T14:00:00', 'closed'], ['01-03T17:00:00', 'possible'],
+    ['01-03T20:15:00', 'last-order-ended'], ['01-03T21:00:00', 'closed'],
+    ['01-04T23:59:59', 'possible'], ['01-05T01:29:59', 'possible'],
+    ['01-05T01:30:00', 'last-order-ended'], ['01-05T02:00:00', 'closed'],
+    ['01-05T23:45:00', 'last-order-ended'], ['01-06T00:00:00', 'last-order-ended'],
+    ['01-06T02:00:00', 'closed'], ['01-06T13:59:59', 'possible'],
+    ['01-06T20:15:00', 'possible'], ['01-06T20:30:00', 'last-order-ended'],
+    ['01-07T20:15:00', 'possible'], ['01-07T21:59:59', 'possible'],
+    ['01-08T17:14:59', 'possible'], ['01-08T17:15:00', 'last-order-ended'],
+    ['01-08T18:00:00', 'closed'], ['01-09T20:15:00', 'unknown'],
+    ['01-11T00:59:59', 'possible'], ['01-11T01:00:00', 'last-order-ended'],
+    ['01-11T02:00:00', 'closed'],
+  ]) {
+    setNow('2027-' + instant + '+09:00');
+    equal(run('sampleStatus().status'), state, instant + ' scheduled status');
+    equal(run('diagnosisShopStatus(sample, new Date(), true).status'), state, instant + ' timed diagnosis');
+    equal(run('isOpenNow(sample)'), state === 'possible', instant + ' open filter');
+  }
+  for (const [instant, expected] of [
+    ['01-03T13:30', '11:00〜14:00（L.O. 13:30） / 17:00〜21:00（L.O. 20:15）'],
+    ['01-05T01:30', '18:00〜02:00（L.O. 01:30）'],
+    ['01-06T13:30', '11:00〜14:00 / 17:00〜21:00（L.O. 20:30）'],
+    ['01-07T20:30', '11:00〜22:00'], ['01-08T17:30', '11:00〜18:00（L.O. 17:15）'],
+    ['01-09T20:30', '営業予定（営業時間未確認）'], ['01-11T01:00', '18:00〜02:00（L.O. 01:00）'],
+  ]) {
+    setNow('2027-' + instant + ':00+09:00');
+    equal(run('sampleDetails()'), expected, instant + ' actual service hours');
+  }
+  equal(run('upcomingShopNotices(110, japanScheduleClock(new Date())).length'), 1, 'notice survives L.O.');
+  setNow('2027-01-11T02:00:00+09:00');
+  equal(run('upcomingShopNotices(110, japanScheduleClock(new Date())).length'), 0, 'notice expires at close');
+  setNow('2027-01-03T20:30:00+09:00');
+  equal(run('diagnosisShopStatus({...sample, closedDays: undefined}, new Date(), true).status'), 'unknown', 'missing closure data wins');
+  equal(run('formatServiceHours([{range:"11:00-13:00", lastOrder:"14:45"}])'), '11:00〜13:00', 'ignore out-of-range cutoff');
+  equal(run('formatServiceHours([{range:"11:00-13:00", lastOrder:"12:75"}])'), '11:00〜13:00', 'ignore invalid cutoff');
+}
+
 (async () => {
   const app = await boot({ now: '2026-12-29T12:00:00+09:00' });
   const { run, get, setNow, storage } = app;
+  verifyRegisteredHours(run);
   run('const ippei = shopData.find(shop=>shop.id===2); const card=shopCards.find(entry=>entry.shop.id===2);');
   equal(run('ippei.hours'), '07:00-16:00', 'ordinary hours retained');
   equal(run('ippei.closedDays.join(",")'), '3', 'weekly closure retained');
@@ -178,30 +499,8 @@ function equal(actual, expected, label) {
   equal(outage.run('diagnosisShopStatus(testShop,new Date(),true).label'), '臨時休業', 'diagnosis also prefers closure');
   const homareApp = await boot({ now: '2026-12-01T12:00:00+09:00', stored: '[2,75]', timers: true });
   const { run: homareRun, get: getHomareElement, setNow: setHomareNow } = homareApp;
-  const homareMarkers = [];
-  const visibleMarkers = new Set();
-  const markerLayer = {
-    addTo() { return this; },
-    clearLayers() { visibleMarkers.clear(); },
-  };
-  homareApp.sandbox.L = {
-    map: () => ({ setView() { return this; }, invalidateSize() {} }),
-    tileLayer: () => ({ on() {}, addTo() {} }),
-    layerGroup: () => markerLayer,
-    marker() {
-      const marker = {
-        bindPopup(content) { this.popup = content; },
-        setOpacity() {},
-        addTo() { visibleMarkers.add(this); },
-      };
-      homareMarkers.push(marker);
-      return marker;
-    },
-  };
-  homareRun(require('node:fs').readFileSync(require('node:path').join(__dirname, 'map-view.js'), 'utf8'));
-  getHomareElement('view-map').click();
-  homareApp.runTimers();
-  const homareMarker = homareMarkers.find(marker => marker.popup.children[0].textContent === 'ほまれ食堂');
+  const { markerFor, visibleMarkers } = openTestMap(homareApp);
+  const homareMarker = markerFor('ほまれ食堂');
   equal(Boolean(homareMarker), true, 'Homare has an existing map marker');
   const mapStatus = homareMarker.popup.children[2];
   homareRun(`const homare = shopData.find(shop => shop.id === 75);
@@ -334,5 +633,8 @@ function equal(actual, expected, label) {
     equal(outage.run('shopHoursStatus(homare, new Date()).label'), label, day + ' correct status label during holiday API outage');
   }
 
+  await verifyNewYearHours(false);
+  await verifyNewYearHours(true);
+  await verifyLastOrderPeriods();
   console.log('PASS ' + checks + ' special opening and closure checks');
 })().catch(error => { console.error(error); process.exitCode = 1; });

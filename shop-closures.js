@@ -18,6 +18,26 @@ const homareScheduleSource = {
   sourceName: "店内掲示の営業予定表",
 };
 
+// 来夢 喜多方本店の通常営業時間・L.O.・定休日
+const raimuHoursSource = {
+  checkedOn: "2026-12-08",
+  sourceName: "来夢公式サイト",
+  sourceUrl: "https://www.umai-kitakata.co.jp/shop/",
+};
+
+const kofukuSundayOpening = {
+  hours: "08:00-14:00",
+  note: kofukuHoursNote,
+  ...kofukuHoursSource,
+};
+
+const lalaScheduleSource = {
+  checkedOn: "2026-12-14",
+  sourceName: "公式Instagram（2026年12月1日投稿）",
+  sourceUrl: "https://www.instagram.com/lala_gottsuo/",
+};
+const lalaOpening = { hoursUnconfirmed: true, ...lalaScheduleSource };
+
 // 店舗IDと日本時間の日付で指定。閉店時刻が未定の場合は opensAt、営業時間が未確認の場合は hoursUnconfirmed を使う。
 const shopSpecialOpenings = {
   2: {
@@ -31,6 +51,16 @@ const shopSpecialOpenings = {
     "2026-12-30": { hours: "07:00-18:00", ...bannaiStorefrontCalendarSource },
     "2026-12-31": { hours: "07:00-15:00", ...bannaiStorefrontCalendarSource },
     "2027-02-11": { hours: "07:00-18:00", ...bannaiCalendarSource },
+  },
+  45: {
+    "2026-12-20": kofukuSundayOpening,
+    "2026-12-27": kofukuSundayOpening,
+  },
+  62: {
+    "2026-12-31": lalaOpening,
+    "2027-01-01": lalaOpening,
+    "2027-01-02": lalaOpening,
+    "2027-01-03": lalaOpening,
   },
   75: {
     "2026-12-30": { hoursUnconfirmed: true, ...homareScheduleSource },
@@ -77,6 +107,25 @@ const shopClosures = {
       ...bannaiCalendarSource,
     },
   ],
+  19: [
+    {
+      type: "temporary",
+      label: "年末年始休業",
+      startDate: "2026-12-31",
+      endDate: "2027-01-01",
+      ...raimuHoursSource,
+      sourceUrl: "https://www.umai-kitakata.co.jp/news/310/",
+    },
+  ],
+  45: [
+    {
+      type: "temporary",
+      label: "年末年始休業",
+      startDate: "2026-12-31",
+      endDate: "2027-01-01",
+      ...kofukuHoursSource,
+    },
+  ],
   55: [
     {
       type: "relocation",
@@ -84,6 +133,15 @@ const shopClosures = {
       startDate: "2026-11-29",
       endDate: null,
       sourceUrl: "https://www.instagram.com/hasegawa_syouten_kitakata/",
+    },
+  ],
+  62: [
+    {
+      type: "temporary",
+      label: "休業",
+      startDate: "2027-01-04",
+      endDate: "2027-01-06",
+      ...lalaScheduleSource,
     },
   ],
   75: [
