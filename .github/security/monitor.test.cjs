@@ -46,6 +46,17 @@ test('origin checking accepts existing sources and detects a new or misplaced de
   assert.equal(JSON.stringify(output).includes(external), false);
 });
 
+test('Raimu sources are allowed only in shop-closures.js over HTTPS', () => {
+  const source = 'https://www.umai-kitakata.co.jp';
+  for (const url of [source + '/shop/', source + '/news/310/']) {
+    assert.deepEqual(checks.scanOrigins('shop-closures.js', url), []);
+    for (const file of Object.keys(policy.externalOrigins)) {
+      if (file !== 'shop-closures.js') assert.deepEqual(kinds(checks.scanOrigins(file, url)), ['ANOMALY']);
+    }
+  }
+  assert.deepEqual(kinds(checks.scanOrigins('shop-closures.js', 'http://www.umai-kitakata.co.jp/')), ['ANOMALY']);
+});
+
 test('protocol-relative and WebSocket URLs are noticed without contacting them', () => {
   assert.deepEqual(kinds(checks.scanOrigins('index.html', '<img src="//new-service.invalid/a">')), ['ANOMALY']);
   assert.deepEqual(kinds(checks.scanOrigins('app.js', 'new WebSocket("wss://new-service.invalid/")')), ['ANOMALY']);
@@ -92,7 +103,7 @@ function advisoryFixture({ modified = tracked.githubUpdatedAt, nvdModified = tra
 
 function reviewedContext() {
   return {
-    today: '2026-12-08',
+    today: '2026-12-16',
     sourceHashes: new Map(Object.entries(tracked.assessment.sourceSha256)),
     popupFiles: new Set([tracked.assessment.popupFile]),
   };
@@ -161,13 +172,25 @@ test('the complete reviewed candidate is accepted through January 8 in Japan', a
   assert.match(result[0].message, /2027-01-08/);
 });
 
+test('both complete sets are accepted on the assessment date and rejected before it', async () => {
+  for (const context of [reviewedContext(), candidateContext()]) {
+    const result = await checks.checkLibrary(leafy, advisoryFixture(), context);
+    assert.deepEqual(kinds(result), ['KNOWN']);
+    assert.equal(result[0].blocking, false);
+    await assertAdvisoryBlocked({ ...context, today: '2026-12-15' });
+  }
+});
+
 test('mixing the main and candidate hashes is blocking in either direction', async () => {
-  for (const [context, other] of [
-    [reviewedContext(), candidateContext()],
-    [candidateContext(), reviewedContext()],
+  for (const [makeContext, other] of [
+    [reviewedContext, candidateContext()],
+    [candidateContext, reviewedContext()],
   ]) {
-    context.sourceHashes.set('index.html', other.sourceHashes.get('index.html'));
-    await assertAdvisoryBlocked(context);
+    for (const file of ['app.js', 'index.html', 'map-view.js']) {
+      const context = makeContext();
+      context.sourceHashes.set(file, other.sourceHashes.get(file));
+      await assertAdvisoryBlocked(context);
+    }
   }
 });
 
