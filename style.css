@@ -29,6 +29,21 @@
       color: #555;
     }
 
+    #rally-notice {
+      margin: 0 auto 12px;
+      padding: 7px 12px;
+      background: #fffaf0;
+      border: 1px solid #d9ccaf;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      text-align: center;
+      text-wrap: pretty;
+    }
+
+    #rally-notice strong { color: #83311e; }
+    #rally-notice a { color: #154f79; text-underline-offset: 0.15em; }
+
     .summary {
       position: sticky;
       top: 0;

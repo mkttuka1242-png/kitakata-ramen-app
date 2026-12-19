@@ -38,6 +38,20 @@ const lalaScheduleSource = {
 };
 const lalaOpening = { hoursUnconfirmed: true, ...lalaScheduleSource };
 
+const shunjitsuDecember = {
+  checkedOn: "2026-12-17",
+  sourceName: "公式Instagram（2026年12月の営業予定）",
+  sourceUrl: "https://www.instagram.com/p/DgYuKBoSX62/",
+};
+const shunjitsuJanuary = {
+  checkedOn: "2026-12-17",
+  sourceName: "公式Instagram（2027年1月の営業予定）",
+  sourceUrl: "https://www.instagram.com/p/DgYuTxXS8Mp/",
+};
+const shunjitsuDecemberOpening = { hoursUnconfirmed: true, ...shunjitsuDecember };
+// 1月5日・6日は本文の定休日と画像の休印が一致せず、営業の有無も未確認。
+const shunjitsuPending = { hoursUnconfirmed: true, scheduleUnconfirmed: true, ...shunjitsuJanuary };
+
 // 店舗IDと日本時間の日付で指定。閉店時刻が未定の場合は opensAt、営業時間が未確認の場合は hoursUnconfirmed を使う。
 const shopSpecialOpenings = {
   2: {
@@ -65,6 +79,14 @@ const shopSpecialOpenings = {
   75: {
     "2026-12-30": { hoursUnconfirmed: true, ...homareScheduleSource },
     "2027-01-03": { hoursUnconfirmed: true, ...homareScheduleSource },
+  },
+  85: {
+    "2026-12-28": shunjitsuDecemberOpening,
+    "2026-12-29": shunjitsuDecemberOpening,
+    "2026-12-30": shunjitsuDecemberOpening,
+    "2027-01-03": { hoursUnconfirmed: true, ...shunjitsuJanuary },
+    "2027-01-05": shunjitsuPending,
+    "2027-01-06": shunjitsuPending,
   },
 };
 
@@ -179,6 +201,13 @@ const shopClosures = {
       checkedOn: "2026-11-25",
       sourceUrl: "https://www.instagram.com/p/DgH6c0wyuUi/",
     },
+  ],
+  85: [
+    { type: "temporary", label: "年末年始休業", startDate: "2026-12-31", endDate: "2026-12-31", ...shunjitsuDecember },
+    { type: "temporary", label: "年末年始休業", startDate: "2027-01-01", endDate: "2027-01-02", ...shunjitsuJanuary },
+    { type: "temporary", label: "休業", startDate: "2027-01-12", endDate: "2027-01-13", ...shunjitsuJanuary },
+    { type: "temporary", label: "休業", startDate: "2027-01-19", endDate: "2027-01-20", ...shunjitsuJanuary },
+    { type: "temporary", label: "休業", startDate: "2027-01-26", endDate: "2027-01-27", ...shunjitsuJanuary },
   ],
 };
 

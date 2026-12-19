@@ -113,8 +113,9 @@ function scheduleForDate(shop, date, utc = false) {
   const closure = shopClosureOn(shop.id, key);
   if (closure) return { status: "closed", label: closure.label };
   const opening = getShopSpecialOpening(shop.id, key);
+  if (opening?.scheduleUnconfirmed) return specialOpeningStatus(opening, date, false);
   if (opening) return { status: "possible", hours: opening.hours, specialOpening: opening };
-  const { weekday: day, month, day: monthDay } = scheduleDateParts(date, utc);
+  const { year, weekday: day, month, day: monthDay } = scheduleDateParts(date, utc);
   const previous = previousScheduleDate(date, utc);
   if (!holidaysKnownFor(date, utc) || (shop.closedAfterHoliday && !holidaysKnownFor(previous, utc)))
     return { status: "unknown", label: "判定できません" };
@@ -125,6 +126,9 @@ function scheduleForDate(shop, date, utc = false) {
   if (shop.closedDays?.includes(day) && !holiday) return { status: "closed", label: "定休日" };
   if (shop.winterClosedDays?.includes(day) && [12,1,2,3].includes(month) && !holiday) return { status: "closed", label: "定休日" };
   if (shop.firstWeekdayClosed === day && monthDay <= 7 && !holiday) return { status: "closed", label: "定休日" };
+  // 翌週の同じ曜日が翌月なら、当月最後の曜日。
+  if (shop.lastWeekdayClosed === day && !holiday && monthDay + 7 > new Date(Date.UTC(year, month, 0)).getUTCDate())
+    return { status: "closed", label: "定休日" };
   const weekend = day === 0 || day === 6 || holiday;
   const hours = hoursForDate(shop, date, weekend, utc);
   return typeof hours === "string" || (Array.isArray(hours) && hours.length)
@@ -180,6 +184,7 @@ function withHoursNote(hours, note) {
 }
 
 function formatSpecialOpeningHours(opening) {
+  if (opening.scheduleUnconfirmed) return "営業情報確認中";
   if (opening.hoursUnconfirmed) return "営業予定（営業時間未確認）";
   const hours = opening.opensAt ? opening.opensAt + "から" :
     formatServiceHours(opening.hours);
@@ -189,7 +194,7 @@ function formatSpecialOpeningHours(opening) {
 function specialOpeningStatus(opening, clock, checkTime) {
   const info = { specialOpening: opening };
   if (opening.hoursUnconfirmed) {
-    return { ...info, status: checkTime ? "unknown" : "possible", label: formatSpecialOpeningHours(opening) };
+    return { ...info, status: checkTime || opening.scheduleUnconfirmed ? "unknown" : "possible", label: formatSpecialOpeningHours(opening) };
   }
   if (!checkTime) return { ...info, status: "possible", label: "営業時間：" + formatSpecialOpeningHours(opening) };
   const minutes = clock.getUTCHours() * 60 + clock.getUTCMinutes();
@@ -213,7 +218,8 @@ function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false
   const specialOpening = getShopSpecialOpening(shop.id, dateKey(clock, true));
   if (specialOpening) return specialOpeningStatus(specialOpening, clock, checkTime);
   const today = scheduleForDate(shop, clock, true);
-  const hasClosedDays = Array.isArray(shop.closedDays) || shop.firstWeekdayClosed !== undefined || Array.isArray(shop.winterClosedDays);
+  const hasClosedDays = Array.isArray(shop.closedDays) || shop.firstWeekdayClosed !== undefined ||
+    shop.lastWeekdayClosed !== undefined || Array.isArray(shop.winterClosedDays);
   const needsClosureInfo = requireClosedDays && !hasClosedDays;
   const unknown = { status: "unknown", label: "判定できません" };
   if (!checkTime) {
@@ -236,7 +242,10 @@ function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false
     }
     return { ...result, previousDay: true };
   }
-  if (today.status === "unknown" || yesterday.status === "unknown") return { status: "unknown", label: today.label === "営業時間不明" ? "営業時間不明" : "判定できません" };
+  // 定休日だけ登録された店では、前日の営業時間未登録で当日の定休日を消さない。
+  if (today.status === "closed" && yesterday.label === "営業時間不明" && !shop.hoursByDay) return today;
+  if (today.status === "unknown" || (yesterday.status === "unknown" && !yesterday.specialOpening))
+    return { status: "unknown", label: today.label === "営業時間不明" ? "営業時間不明" : "判定できません" };
   return { status: "closed", label: today.status === "closed" ? today.label : "営業時間外" };
 }
 function isOpenNow(shop, now = new Date()) {
@@ -344,8 +353,14 @@ function refreshShopNotices(shopCard, clock) {
   if (sharedSource) appendShopNoticeSource(scheduleNotice, first);
 }
 
+function updateRallyNotice(now) {
+  const notice = document.getElementById("rally-notice");
+  if (notice) notice.hidden = now < Date.parse("2026-12-17T00:00:00+09:00") ||
+    now >= Date.parse("2027-02-18T00:00:00+09:00");
+}
 function refreshHours() {
   const now = new Date();
+  updateRallyNotice(now);
   const clock = japanScheduleClock(now);
   holidayNotice.textContent = holidayState === "loading" ? "祝日情報を確認しています。" :
     holidayState === "failed" ? "祝日情報を取得できませんでした。祝日の営業や振替休業を正しく表示できない場合があります。" :
@@ -395,6 +410,7 @@ function regularClosureText(shop, fallback = "登録なし") {
   const parts = [];
   if (shop.closedDays?.length) parts.push(formatDays(shop.closedDays));
   if (shop.firstWeekdayClosed !== undefined) parts.push(`第1${weekdayLabels[shop.firstWeekdayClosed]}曜`);
+  if (shop.lastWeekdayClosed !== undefined) parts.push(`毎月最終${weekdayLabels[shop.lastWeekdayClosed]}曜日`);
   if (shop.winterClosedDays?.length) parts.push(`冬季は${formatDays(shop.winterClosedDays)}も休み`);
   if (shop.closedAfterHoliday) parts.push("祝日と重なる場合は翌日休");
   return parts.join(" / ") || (shop.closedDays?.length === 0 ? "なし" : fallback);
@@ -720,6 +736,8 @@ document.getElementById("share-native").addEventListener("click", async () => {
 });
 refreshHours();
 loadHolidays();
+window.addEventListener("pageshow", () => updateRallyNotice(new Date()));
+document.addEventListener?.("visibilitychange", () => updateRallyNotice(new Date()));
 // 画面を開いた秒数にかかわらず、時刻の境界で一覧と地図を更新する。
 let displayedMinute = Math.floor(Date.now() / 60000);
 setInterval(() => {
