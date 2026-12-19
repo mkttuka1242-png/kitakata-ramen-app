@@ -50,6 +50,7 @@
       "https://www.ramenkai.com"
     ],
     "index.html": [
+      "https://www.city.kitakata.fukushima.jp",
       "https://unpkg.com"
     ],
     "map-view.js": [
@@ -90,23 +91,23 @@
       "githubUpdatedAt": "2026-04-21T18:31:51Z",
       "nvdLastModified": "2026-11-11T23:10:00.263",
       "assessment": {
-        "assessedOn": "2026-12-16",
+        "assessedOn": "2026-12-17",
         "reviewBy": "2027-01-08",
         "impact": "Site popup builds DOM nodes with textContent; coordinates are numeric and the map link uses a fixed HTTPS destination with encoded query data.",
         "response": "Keep DOM/text-only popup handling and re-evaluate the advisory, any fixed release and changes to public popup inputs before the deadline.",
         "version": "1.9.4",
         "popupFile": "map-view.js",
         "sourceSha256": {
-          "map-view.js": "485d42c7dd200b82db2d8c6b9256db12ba65999b552b12696c8e6c37e45c9263",
-          "app.js": "7f65edf514b2f7f2292510e9909fdeed14c21db30d7a4f8f2bf6e46f18670684",
-          "index.html": "e43423030a4f9546a980f4450550c164147cc43bfb1fb8f651a3ba82a5305769"
+          "map-view.js": "10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9",
+          "app.js": "4dc190040c5e170f7a02b04496e7b54dd7cb254745f596d9f3c5d18a257bbc83",
+          "index.html": "1c149fccc76488e6748f23e5024dd5faa12edd602a987ddaeca89d28ff913bb7"
         },
         "reviewedCandidate": {
-          "commit": "8e4f27ed3cc73e710633ce7e188686659d1f0ea4",
+          "commit": "37bb47294703b0f27d3adc496881f118362790f5",
           "sourceSha256": {
             "map-view.js": "10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9",
-            "app.js": "4dc190040c5e170f7a02b04496e7b54dd7cb254745f596d9f3c5d18a257bbc83",
-            "index.html": "1c149fccc76488e6748f23e5024dd5faa12edd602a987ddaeca89d28ff913bb7"
+            "app.js": "0e553818576ececdff7cc9ba1fbf584b7206d8b68c49c231c68a6d7dfda25b86",
+            "index.html": "eac13abf626c6f6c828c34ff929064a5a9b4628e83c4b5ecfe2ee8b811647fe0"
           }
         }
       }
