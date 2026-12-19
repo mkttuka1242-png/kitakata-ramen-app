@@ -34,6 +34,11 @@ function validateRegisteredHours(shops, openings, servicePeriods) {
 
   for (const shop of shops) {
     const path = `店舗ID ${shop.id}`;
+    if (Object.hasOwn(shop, 'lastWeekdayClosed')) {
+      const day = shop.lastWeekdayClosed;
+      assert.ok(Number.isInteger(day) && day >= 0 && day <= 6,
+        path + '.lastWeekdayClosed は0〜6の整数で指定してください');
+    }
     for (const key of ['hours', 'hoursWeekday', 'hoursWeekend', 'winterHours', 'winterHoursWeekday',
       'winterHoursWeekend', 'springToAutumnWeekendHours']) {
       validateSlots(shop[key], path + '.' + key);
@@ -47,7 +52,14 @@ function validateRegisteredHours(shops, openings, servicePeriods) {
   }
   for (const [id, days] of Object.entries(openings)) {
     for (const [day, opening] of Object.entries(days)) {
-      validateSlots(opening.hours, `店舗ID ${id}.shopSpecialOpenings[${day}].hours`);
+      const path = `店舗ID ${id}.shopSpecialOpenings[${day}]`;
+      if (opening.scheduleUnconfirmed) {
+        assert.equal(opening.hoursUnconfirmed, true, path + '.hoursUnconfirmed は scheduleUnconfirmed の場合に true が必要です');
+        for (const key of ['hours', 'opensAt']) {
+          assert.ok(!Object.hasOwn(opening, key), `${path}.${key} は scheduleUnconfirmed と併記できません`);
+        }
+      }
+      validateSlots(opening.hours, path + '.hours');
     }
   }
 }
@@ -61,6 +73,22 @@ function verifyRegisteredHours(run) {
     assert.throws(() => validate(shops, openings), error);
     checks++;
   };
+  const pending = { scheduleUnconfirmed: true, hoursUnconfirmed: true };
+  const special = opening => ({ 101: { '2027-01-01': opening } });
+  for (const opening of [{ scheduleUnconfirmed: true }, { ...pending, hoursUnconfirmed: false },
+    { ...pending, hoursUnconfirmed: 'true' }]) {
+    invalid([], special(opening), /店舗ID 101\.shopSpecialOpenings\[2027-01-01\]\.hoursUnconfirmed/);
+  }
+  for (const hours of ['11:00-14:00', [{ range: '11:00-14:00' }]]) {
+    invalid([], special({ ...pending, hours }), /店舗ID 101\.shopSpecialOpenings\[2027-01-01\]\.hours /);
+  }
+  invalid([], special({ ...pending, opensAt: '11:00' }), /店舗ID 101\.shopSpecialOpenings\[2027-01-01\]\.opensAt/);
+  for (const lastWeekdayClosed of [-1, 7, 1.5, '0', false, null, undefined, NaN]) {
+    invalid([{ id: 101, lastWeekdayClosed }], {}, /店舗ID 101\.lastWeekdayClosed/);
+  }
+  validate([{ id: 101, lastWeekdayClosed: 0 }, { id: 102, lastWeekdayClosed: 6 }], special(pending));
+  checks++;
+
   for (const lastOrder of ['12:75', '24:00', '10:59', '11:00', '14:01', '', null, 1230]) {
     invalid([{ id: 101, hours: [{ range: '11:00-14:00', lastOrder }] }], {}, /店舗ID 101\.hours\[0\]\.lastOrder/);
   }
@@ -110,6 +138,138 @@ function openTestMap(app) {
   app.runTimers();
   const markerFor = name => markers.find(marker => marker.popup.children[0].textContent === name);
   return { markerFor, visibleMarkers };
+}
+
+async function verifyShunjitsuName() {
+  const key = 'kitakata-ramen-visited-v1';
+  const stored = '[2,85]';
+  const app = await boot({ stored, now: '2026-12-17T12:00:00+09:00', timers: true });
+  const { get, run, storage } = app;
+  const { markerFor, visibleMarkers } = openTestMap(app);
+  const name = '彩麺 春日遅遅';
+  const card = run('shopCards.find(c => c.shop.id === 85)');
+  equal(card.card.querySelector('.shop-name').textContent, name, 'ID85 listing name');
+  equal(card.visitLabel.textContent, '訪問済み', 'ID85 visit restored by ID');
+  equal(storage.get(key), stored, 'rename preserves previous storage');
+  const marker = markerFor(name);
+  const link = marker.popup.children[3];
+  equal(link.href, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' 福島県喜多方市'), 'updated map query');
+  equal(link.rel, 'noopener noreferrer', 'new tab isolation');
+  get('filter-visited').click();
+  const search = get('shop-search');
+  for (const keyword of ['春日遅遅', name, '彩麺']) {
+    search.value = keyword;
+    search.fire('input');
+    equal(get('result-count').textContent, '表示中 1店', keyword + ' visited matches');
+    equal(card.card.hidden, false, keyword + ' finds ID85');
+    equal(visibleMarkers.size, 1, keyword + ' one map result');
+    equal(visibleMarkers.has(marker), true, keyword + ' updated map name');
+  }
+  card.visitButton.click();
+  equal(storage.get(key), '[2]', 'remove only ID85');
+  get('filter-all').click();
+  card.visitButton.click();
+  equal(storage.get(key), stored, 'save ID85 again');
+  const restored = await boot({ stored: storage.get(key) });
+  equal(restored.run('shopCards.find(c => c.shop.id === 85).visitLabel.textContent'), '訪問済み', 'saved visit survives reload');
+}
+
+async function verifyShunjitsu(fail) {
+  const app = await boot({ fail, now: '2026-12-17T12:00:00+09:00', timers: true });
+  const { run, get, setNow } = app;
+  const { markerFor, visibleMarkers } = openTestMap(app);
+  const card = run('const shunjitsu = shopData.find(s => s.id === 85); shopCards.find(c => c.shop === shunjitsu)');
+  const marker = markerFor(card.shop.name);
+  equal(visibleMarkers.has(marker), true, 'Shunjitsu marker initially visible');
+  equal(card.shop.closedDays.join(), '1,2', 'ordinary closed days unchanged');
+  const planned = '営業予定（営業時間未確認）';
+  const notices = run('upcomingShopNotices(85, japanScheduleClock(new Date()))');
+  equal(notices.length, 11, 'Shunjitsu date-specific notices only');
+  for (const entry of notices) {
+    const post = entry.startDate.startsWith('2026') ? 'DgYuKBoSX62' : 'DgYuTxXS8Mp';
+    equal(entry.sourceUrl, 'https://www.instagram.com/p/' + post + '/', entry.startDate + ' monthly calendar');
+  }
+  for (const [days, label] of [
+    [['12-28', '12-29', '12-30', '01-03'], planned],
+    [['12-31', '01-01', '01-02'], '年末年始休業'],
+    [['01-05', '01-06'], '営業情報確認中'],
+    [['01-12', '01-13', '01-19', '01-20', '01-26', '01-27'], '休業'],
+  ]) {
+    for (const day of days) {
+      const date = (day.startsWith('12') ? '2026-' : '2027-') + day;
+      const timed = label.endsWith('休業') ? 'closed' : 'unknown';
+      for (const time of ['00:00:00', '12:00:00', '23:59:59']) {
+        const instant = date + 'T' + time + '+09:00';
+        setNow(instant);
+        run('refreshHours()');
+        equal(card.status.textContent, label, instant + ' listing');
+        equal(marker.popup.children[2].textContent, label, instant + ' map');
+        equal(run('diagnosisShopStatus(shunjitsu, new Date(), true).status'), timed, instant + ' timed');
+        equal(run('diagnosisShopStatus(shunjitsu, new Date()).status'), label === planned ? 'possible' : timed, instant + ' date only');
+        get('filter-open').click();
+        equal(card.card.hidden, true, instant + ' filtered listing');
+        equal(visibleMarkers.has(marker), false, instant + ' filtered map');
+        equal(run('getRouletteCandidates().some(s => s.id === 85)'), false, instant + ' filtered roulette');
+        get('filter-all').click();
+      }
+    }
+  }
+  for (const day of ['2026-12-27', '2027-01-07', '2027-01-28']) {
+    setNow(day + 'T12:00:00+09:00');
+    run('refreshHours()');
+    equal(card.status.textContent, fail ? '判定できません' : '営業時間内', day + ' ordinary schedule');
+  }
+  equal(card.scheduleNotice.parentElement.hidden, true, 'last Shunjitsu notice expires');
+}
+
+async function verifyDecemberUpdates() {
+  const app = await boot({ now: '2026-12-16T23:59:59.999+09:00', timers: true });
+  const { get, run, setNow } = app;
+  const notice = get('rally-notice');
+  equal(notice.hidden, true, 'rally hidden before first JST midnight');
+  setNow('2026-12-16T15:00:00Z');
+  run('refreshHours()');
+  equal(notice.hidden, false, 'rally visible from Dec 17 JST');
+  setNow('2027-02-17T23:59:59.999+09:00');
+  run('refreshHours()');
+  equal(notice.hidden, false, 'rally visible through Feb 17 JST');
+  setNow('2027-02-17T15:00:00Z');
+  run('window.dispatchEvent(new Event("pageshow"))');
+  equal(notice.hidden, true, 'expired rally hidden on page restoration');
+  run('refreshHours()');
+  equal(notice.hidden, true, 'rally hidden at Feb 18 JST midnight');
+
+  const { markerFor, visibleMarkers } = openTestMap(app);
+  const kitaya = run('shopCards.find(c => c.shop.id === 42)');
+  const miyoshi = run('shopCards.find(c => c.shop.id === 48)');
+  equal(kitaya.regularClosure.textContent, '水曜 / 毎月最終日曜日', 'Kitaya closure text');
+  equal(miyoshi.regularClosure.textContent, '確認中', 'Miyoshi has no assumed closure');
+  get('filter-open').click();
+  for (const [instant, closed] of [
+    ['2026-12-17T12:00:00', false], ['2026-12-23T12:00:00', true],
+    ['2026-12-26T23:59:59', false], ['2026-12-27T00:00:00', true],
+    ['2026-12-27T23:59:59', true], ['2026-12-28T00:00:00', false],
+    ['2026-12-31T12:00:00', false], ['2027-01-01T12:00:00', false],
+    ['2027-01-24T12:00:00', false], ['2027-01-31T12:00:00', true],
+    ['2027-02-21T12:00:00', false], ['2027-02-28T12:00:00', true],
+  ]) {
+    setNow(instant + '+09:00');
+    run('refreshHours()');
+    for (const card of [kitaya, miyoshi]) {
+      const {id, name} = card.shop;
+      const context = name + ' ' + instant;
+      const isClosed = card === kitaya && closed;
+      equal(card.status.textContent, isClosed ? '定休日' : '営業情報確認中', context + ' status');
+      equal(card.hours.textContent, '確認中', context + ' no inferred hours');
+      equal(card.card.hidden, true, context + ' filtered card');
+      equal(visibleMarkers.has(markerFor(name)), false, context + ' filtered map');
+      equal(run(`getRouletteCandidates().some(s => s.id === ${id})`), false, context + ' filtered roulette');
+      for (const timed of [false, true]) {
+        equal(run(`diagnosisShopStatus(shopData.find(s => s.id === ${id}), new Date(), ${timed}).status`),
+          isClosed ? 'closed' : 'unknown', context + ' diagnosis timed=' + timed);
+      }
+    }
+  }
 }
 
 async function verifyNewYearHours(fail) {
@@ -636,5 +796,9 @@ async function verifyLastOrderPeriods() {
   await verifyNewYearHours(false);
   await verifyNewYearHours(true);
   await verifyLastOrderPeriods();
+  await verifyDecemberUpdates();
+  await verifyShunjitsuName();
+  await verifyShunjitsu(false);
+  await verifyShunjitsu(true);
   console.log('PASS ' + checks + ' special opening and closure checks');
 })().catch(error => { console.error(error); process.exitCode = 1; });

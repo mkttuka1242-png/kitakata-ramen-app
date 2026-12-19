@@ -48,7 +48,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 39, name: "中華 栄豊", area: "喜多方（市街地）", color: "blue", hours: "11:00-14:00,17:00-20:00" },
       { id: 40, name: "ラーメン 喜一", area: "喜多方（関柴町）", color: "blue", hours: "09:00-14:00", closedDays: [0, 6] },
       { id: 41, name: "きくすい", area: "喜多方（市街地）", color: "blue", hours: "10:00-15:00", springToAutumnWeekendHours: "07:00-15:00", closedDays: [3], closedAfterHoliday: true },
-      { id: 42, name: "喜多屋", area: "喜多方（市街地）", color: "blue" },
+      { id: 42, name: "喜多屋", area: "喜多方（市街地）", color: "blue", closedDays: [3], lastWeekdayClosed: 0 },
       { id: 43, name: "喜多方ラーメン専門店 喜鈴 喜多方店", area: "喜多方（市街地）", color: "blue", hoursWeekday: "10:00-16:00", hoursWeekend: "07:00-16:00", closedDays: [3],
         hoursPeriods: [
           { startDate: "2026-12-01", endDate: "2026-12-31", hours: "10:00-16:00" },
@@ -96,7 +96,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 82, name: "みさお食堂", area: "塩川町", color: "blue", hours: "11:00-14:00,17:00-22:00", closedDays: [1] },
       { id: 83, name: "若竹", area: "塩川町", color: "blue", hours: "11:00-15:00", closedDays: [2] },
       { id: 84, name: "御食事処 丸市", area: "塩川町", color: "blue", hours: "11:00-14:00" },
-      { id: 85, name: "春日遅遅", area: "塩川町", color: "blue", hoursByDay: { 3: "11:00-14:00,17:30-19:30", 4: "11:00-14:00,17:30-19:30", 5: "11:00-14:00,17:30-19:30", 6: "11:00-14:00", 0: "11:00-14:00" }, closedDays: [1, 2] },
+      { id: 85, name: "彩麺 春日遅遅", area: "塩川町", color: "blue", hoursByDay: { 3: "11:00-14:00,17:30-19:30", 4: "11:00-14:00,17:30-19:30", 5: "11:00-14:00,17:30-19:30", 6: "11:00-14:00", 0: "11:00-14:00" }, closedDays: [1, 2] },
       { id: 86, name: "じんべい", area: "山都町", color: "blue", hours: "11:00-15:00,17:00-18:30", closedDays: [4] },
       { id: 87, name: "ほがらか食堂", area: "山都町", color: "blue", hours: "10:00-15:00", closedDays: [3] },
       { id: 88, name: "山都そば処 萬長", area: "山都町", color: "blue", hours: "11:00-14:00", closedDays: [2] },
