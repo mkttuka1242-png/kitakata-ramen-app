@@ -57,6 +57,18 @@ test('Raimu sources are allowed only in shop-closures.js over HTTPS', () => {
   assert.deepEqual(kinds(checks.scanOrigins('shop-closures.js', 'http://www.umai-kitakata.co.jp/')), ['ANOMALY']);
 });
 
+test('the city notice origin is limited to HTTPS in index.html and is not a CDN', () => {
+  const url = 'https://www.city.kitakata.fukushima.jp/soshiki/syoukan/59403.html';
+  assert.deepEqual(checks.scanOrigins('index.html', url), []);
+  for (const file of [...Object.keys(policy.externalOrigins), 'other.html', 'shops.js']) {
+    if (file !== 'index.html') assert.deepEqual(kinds(checks.scanOrigins(file, url)), ['ANOMALY']);
+  }
+  for (const other of [url.replace('https:', 'http:'), url.replace('www.', 'other.')]) {
+    assert.deepEqual(kinds(checks.scanOrigins('index.html', other)), ['ANOMALY']);
+  }
+  assert.deepEqual(kinds(checks.libraryInventory('<script src="' + url + '"></script>').issues), ['ANOMALY']);
+});
+
 test('protocol-relative and WebSocket URLs are noticed without contacting them', () => {
   assert.deepEqual(kinds(checks.scanOrigins('index.html', '<img src="//new-service.invalid/a">')), ['ANOMALY']);
   assert.deepEqual(kinds(checks.scanOrigins('app.js', 'new WebSocket("wss://new-service.invalid/")')), ['ANOMALY']);
@@ -103,7 +115,7 @@ function advisoryFixture({ modified = tracked.githubUpdatedAt, nvdModified = tra
 
 function reviewedContext() {
   return {
-    today: '2026-12-16',
+    today: tracked.assessment.assessedOn,
     sourceHashes: new Map(Object.entries(tracked.assessment.sourceSha256)),
     popupFiles: new Set([tracked.assessment.popupFile]),
   };
@@ -173,23 +185,46 @@ test('the complete reviewed candidate is accepted through January 8 in Japan', a
 });
 
 test('both complete sets are accepted on the assessment date and rejected before it', async () => {
+  const start = Date.parse(tracked.assessment.assessedOn);
+  const previousDay = new Date(start - 86400000).toISOString().slice(0, 10);
   for (const context of [reviewedContext(), candidateContext()]) {
     const result = await checks.checkLibrary(leafy, advisoryFixture(), context);
     assert.deepEqual(kinds(result), ['KNOWN']);
     assert.equal(result[0].blocking, false);
-    await assertAdvisoryBlocked({ ...context, today: '2026-12-15' });
+    await assertAdvisoryBlocked({ ...context, today: previousDay });
   }
 });
 
 test('mixing the main and candidate hashes is blocking in either direction', async () => {
+  assert.notDeepEqual(tracked.assessment.sourceSha256, reviewedCandidate.sourceSha256);
   for (const [makeContext, other] of [
     [reviewedContext, candidateContext()],
     [candidateContext, reviewedContext()],
   ]) {
     for (const file of ['app.js', 'index.html', 'map-view.js']) {
       const context = makeContext();
-      context.sourceHashes.set(file, other.sourceHashes.get(file));
+      const replacement = other.sourceHashes.get(file);
+      // 同じ内容のファイルは入れ替えても同一の組になる。未評価の変更を両方向で拒否させる。
+      context.sourceHashes.set(file, replacement === context.sourceHashes.get(file)
+        ? checks.sourceDigest('unreviewed change to ' + file) : replacement);
       await assertAdvisoryBlocked(context);
+    }
+  }
+});
+
+test('an unchanged popup file does not permit mixed app and index versions', async t => {
+  const file = 'map-view.js';
+  const original = reviewedCandidate.sourceSha256[file];
+  t.after(() => { reviewedCandidate.sourceSha256[file] = original; });
+  reviewedCandidate.sourceSha256[file] = tracked.assessment.sourceSha256[file];
+  for (const [context, other] of [[reviewedContext(), candidateContext()], [candidateContext(), reviewedContext()]]) {
+    const result = await checks.checkLibrary(leafy, advisoryFixture(), context);
+    assert.deepEqual(kinds(result), ['KNOWN']);
+    assert.equal(result[0].blocking, false);
+    for (const changed of ['app.js', 'index.html', file]) {
+      const altered = new Map(context.sourceHashes);
+      altered.set(changed, changed === file ? checks.sourceDigest('unreviewed map') : other.sourceHashes.get(changed));
+      await assertAdvisoryBlocked({ ...context, sourceHashes: altered });
     }
   }
 });
