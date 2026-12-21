@@ -26,6 +26,21 @@
 
 `app.js`、`index.html`、`map-view.js` のSHA-256は、現行版または再評価済み候補の一組と完全一致する必要があります。現行版に `index.html` のハッシュも記録し、現行版と候補版のファイルを混在させた状態を拒否します。両方の再評価期限は日本時間の2027年1月8日（当日を含む）です。
 
+#### 2026年12月22日　現行本番の再確認と公開候補の登録
+
+- [main 6961bb2](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/6961bb2d546db2b05be4b29526f5bb565a277b74)、本番配信、[前回の候補 37bb472](review-shop-info-20261217.md) の3ファイルをLF正規化後のSHA-256で照合した。全件一致した組を `sourceSha256` に移し、旧本番 b81e4ee の組を承認対象から外した。再評価日は12月22日、期限は2027年1月8日のまま。
+- [GHSA-h5cx-hfj5-x8v3](https://github.com/advisories/GHSA-h5cx-hfj5-x8v3) と [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-69993) の更新日時は登録値と一致した。Leaflet 1.9.4 の既知の問題は継続する。地図の表示は引き続き `map-view.js` の1か所で、`textContent` を設定したDOM要素を渡す。
+- [喜一](https://kiichi.co/) と [会津田舎家](https://aizu-inakaya.com/about) は店舗の休業案内に付ける固定リンク。許可範囲は `shop-closures.js` の2つのHTTPSオリジンだけ。CDNには追加しない。パスと別タブ保護は営業情報側のテストで確認する。
+- 年末年始の休業情報とおすすめ診断・店舗名検索の変更を統合した公開候補 `af61d4289653912f5c4f32c0d9eedd73466436ab` を `reviewedCandidate` に登録した。コミットから取得した3ファイルのSHA-256は再審査記録と一致した。単体テストで登録したコミットSHAと3件のハッシュを固定値と照合し、ソース検査でファイルの組と評価期限を確認する。
+
+#### 2026年12月22日　mainの保護と必須チェック
+
+[適用中のルール](https://api.github.com/repos/mkttuka1242-png/kitakata-ramen-app/rules/branches/main) と [Protect main](https://api.github.com/repos/mkttuka1242-png/kitakata-ramen-app/rulesets/28981523) で、PR経由、最新のbaseへの追従、削除・強制更新の禁止、GitHub Actions（ID 15368）の2つの必須チェックを確認した。[PR #29の実行](https://github.com/mkttuka1242-png/kitakata-ramen-app/actions/runs/50540342911) で両方成功。未保護を既知事項として許容する `knownUnprotectedMain` を false にし、過去の例外の期限は12月22日で据え置いた。保護もルールもない場合は直ちに異常とする。
+
+承認数の下限は0、コードオーナー承認は必須ではない。非公開のバイパス設定は未確認。既存の自動監視は保護・ルールの有無を検査する。ルールが一部残った状態での必須チェックの欠落や設定変更は、公開APIで個別に照合する。
+
+#### 初期の評価と過去の保守記録
+
 PR #24のコミット `2cf6b26049f97df8709bce3fa178f824097872a6` を再評価しました。店舗カードの表示文言、説明文、`app.js` のキャッシュ更新用の値が変更対象です。地図は引き続き `map-view.js` で `textContent` を使って作ったDOM要素をポップアップに渡し、`app.js` の地図リンクは固定のHTTPS宛先にエンコード済みの検索値を渡します。Leafletの参照先・バージョンと、GitHub Advisory Database・NVDの記録は既存評価と一致しています。
 
 #### 2026年12月16日　年末年始の営業情報とラストオーダー判定
