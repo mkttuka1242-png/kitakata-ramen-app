@@ -57,6 +57,22 @@ test('Raimu sources are allowed only in shop-closures.js over HTTPS', () => {
   assert.deepEqual(kinds(checks.scanOrigins('shop-closures.js', 'http://www.umai-kitakata.co.jp/')), ['ANOMALY']);
 });
 
+test('the two New Year sources are restricted to their HTTPS origins in shop-closures.js', () => {
+  for (const url of ['https://kiichi.co/', 'https://aizu-inakaya.com/about']) {
+    const { origin } = new URL(url);
+    assert.deepEqual(checks.scanOrigins('shop-closures.js', url), []);
+    for (const file of [...Object.keys(policy.externalOrigins), 'other.js', 'shops.js']) {
+      if (file !== 'shop-closures.js') assert.deepEqual(kinds(checks.scanOrigins(file, url)), ['ANOMALY']);
+    }
+    for (const other of [url.replace('https:', 'http:'), url.replace('://', '://www.'), origin + ':8443/']) {
+      assert.deepEqual(kinds(checks.scanOrigins('shop-closures.js', other)), ['ANOMALY']);
+    }
+    for (const tag of ['<script src="' + url + '"></script>', '<link rel="stylesheet" href="' + url + '">']) {
+      assert.deepEqual(kinds(checks.libraryInventory(tag).issues), ['ANOMALY']);
+    }
+  }
+});
+
 test('the city notice origin is limited to HTTPS in index.html and is not a CDN', () => {
   const url = 'https://www.city.kitakata.fukushima.jp/soshiki/syoukan/59403.html';
   assert.deepEqual(checks.scanOrigins('index.html', url), []);
@@ -162,6 +178,11 @@ test('a tracked advisory source outage is blocking', async () => {
 });
 
 const reviewedCandidate = tracked.assessment.reviewedCandidate;
+const retiredHashes = {
+  'map-view.js': '10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9',
+  'app.js': '4dc190040c5e170f7a02b04496e7b54dd7cb254745f596d9f3c5d18a257bbc83',
+  'index.html': '1c149fccc76488e6748f23e5024dd5faa12edd602a987ddaeca89d28ff913bb7',
+};
 
 function candidateContext() {
   return {
@@ -174,6 +195,34 @@ async function assertAdvisoryBlocked(context, getJson = advisoryFixture()) {
   const result = await checks.checkLibrary(leafy, getJson, context);
   assert.ok(result.some(issue => issue.kind === 'UNVERIFIED' && issue.blocking));
 }
+
+test('the approved candidate commit and all three source hashes match the December 22 review', () => {
+  assert.deepEqual(reviewedCandidate, {
+    commit: 'af61d4289653912f5c4f32c0d9eedd73466436ab',
+    sourceSha256: {
+      'map-view.js': '10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9',
+      'app.js': 'a83fd8a4f9f44019f933e860e117cd247834f84bb087ad917d75eb3df18f3c54',
+      'index.html': '8957064bfc59e4fb3bb10c4e9cb68fe871f11c0d6634cea353f13a182f2cd5d3',
+    },
+  });
+});
+
+test('the December 22 production hashes are pinned and retired or unreviewed sources are rejected', async () => {
+  assert.equal(tracked.assessment.assessedOn, '2026-12-22');
+  assert.equal(tracked.assessment.reviewBy, '2027-01-08');
+  assert.deepEqual(tracked.assessment.sourceSha256, {
+    'map-view.js': '10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9',
+    'app.js': '0e553818576ececdff7cc9ba1fbf584b7206d8b68c49c231c68a6d7dfda25b86',
+    'index.html': 'eac13abf626c6f6c828c34ff929064a5a9b4628e83c4b5ecfe2ee8b811647fe0',
+  });
+  await assertAdvisoryBlocked({ ...reviewedContext(), sourceHashes: new Map(Object.entries(retiredHashes)) });
+  await assertAdvisoryBlocked({ ...reviewedContext(), today: '2026-12-21' });
+  for (const file of Object.keys(retiredHashes)) {
+    const context = reviewedContext();
+    context.sourceHashes.set(file, checks.sourceDigest('unreviewed change to ' + file));
+    await assertAdvisoryBlocked(context);
+  }
+});
 
 test('the complete reviewed candidate is accepted through January 8 in Japan', async () => {
   const result = await checks.checkLibrary(leafy, advisoryFixture(), {
@@ -320,7 +369,23 @@ test('known missing headers and invalid configured headers have different severi
   assert.equal(result.some(issue => issue.message.includes('x-content-type-options')), false);
 });
 
-test('public branch status differentiates known absence and unavailable data', async () => {
+test('a loss of main protection blocks immediately under the current policy', async () => {
+  assert.equal(policy.knownUnprotectedMain, false);
+  assert.equal(policy.operationalAssessments.main.reviewBy, '2026-12-22');
+  for (const day of ['2026-12-22', '2026-12-23']) {
+    const issues = checks.checkBranch({ name: 'main', protected: false }, [], day);
+    assert.deepEqual(kinds(issues), ['ANOMALY']);
+    assert.equal(issues[0].blocking, true);
+  }
+  assert.deepEqual(checks.checkBranch({ name: 'main', protected: true },
+    [{ type: 'pull_request' }, { type: 'required_status_checks' }]), []);
+});
+
+test('public branch status differentiates known absence and unavailable data', async t => {
+  // 旧ポリシーの期限切れも引き続き検証する。
+  const current = policy.knownUnprotectedMain;
+  t.after(() => { policy.knownUnprotectedMain = current; });
+  policy.knownUnprotectedMain = true;
   const branch = async url => url.includes('/rules/') ? [] : { name: 'main', protected: false };
   const known = await inspectBranch(branch, '2026-12-08');
   assert.deepEqual(kinds(known), ['KNOWN']);
