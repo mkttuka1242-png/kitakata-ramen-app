@@ -239,35 +239,38 @@ if (require.main === module) (async()=>{
      select('later'); check(x.run('selectedTodayPeriod===null && getVisitDate()===null'), 'later unchanged after rollover '+timing+' '+day);
    }
  }
- // 幸楽苑だけを診断から除外し、ルーレットの95個の等幅区間は維持。
+ // 掲載順を保ったまま休業・営業状況未確認の店を除外し、診断からはさらに幸楽苑を除く。
  const saved69=JSON.stringify([...Array.from({length:67},(_,i)=>i+1),92,93]);
  const policy=await boot({stored:saved69,now:'2026-11-09T12:00:00',timers:true});
  const allIds=Array.from({length:95},(_,i)=>i+1);
- const expectedDiagnosisIds=allIds.filter(id=>id!==92 && id!==93);
- check(JSON.stringify(policy.run('getDiagnosisCandidates().map(s=>s.id)'))===JSON.stringify(expectedDiagnosisIds), 'diagnosis excludes exactly IDs 92 and 93');
- check(JSON.stringify(policy.run('getRouletteCandidates().map(s=>s.id)'))===JSON.stringify(allIds), 'roulette retains all IDs in original order');
+ // 11月9日は赤れんがの告知前。
+ const rouletteIds=allIds.filter(id=>![12,54].includes(id));
+ const drawFor=id=>(rouletteIds.indexOf(id)+0.5)/rouletteIds.length;
+ const expectedDiagnosisIds=rouletteIds.filter(id=>id!==92 && id!==93);
+ check(JSON.stringify(policy.run('getDiagnosisCandidates().map(s=>s.id)'))===JSON.stringify(expectedDiagnosisIds), 'diagnosis excludes unavailable shops and Korakuen');
+ check(JSON.stringify(policy.run('getRouletteCandidates().map(s=>s.id)'))===JSON.stringify(rouletteIds), 'roulette retains eligible IDs in original order');
  policy.run('visitTiming="later";');
- const selectedIds=expectedDiagnosisIds.map((id,index)=>{policy.run('Math.random=()=>'+((index+0.5)/93));return policy.run('pickRecommendedRamenShop().id');});
+ const selectedIds=expectedDiagnosisIds.map((id,index)=>{policy.run('Math.random=()=>'+((index+0.5)/expectedDiagnosisIds.length));return policy.run('pickRecommendedRamenShop().id');});
  check(JSON.stringify(selectedIds)===JSON.stringify(expectedDiagnosisIds), 'later can select every other shop and neither Korakuen');
  policy.run('visitTiming="now";');
  check(policy.run('getDiagnosisCandidates().filter(s=>diagnosisShopStatus(s,getVisitDate(),true).status==="possible").every(s=>s.id!==92 && s.id!==93)'), 'dated diagnosis excludes Korakuen');
- for (const shopId of [1,14,95]) {
+ for (const shopId of [2,14,95]) {
    policy.run('visitTiming="later"; showDiagnosisResult(shopData.find(s=>s.id==='+shopId+'));');
    check(resultTexts(policy).includes(laterResultText) && !resultTexts(policy).includes(normalResultText), 'undated guidance for shop '+shopId);
  }
  policy.run('visitTiming="now"; showDiagnosisResult(shopData[1]);');
  check(resultTexts(policy).includes('現在、営業時間内です。') && !resultTexts(policy).includes(laterResultText), 'dated guidance uses current hours');
  const korakuenNote='喜多方で、あえての幸楽苑！いつもの味を楽しむのも、今日の運しだい。';
- for (let index=0;index<95;index++) {
-   policy.run('Math.random=()=>'+((index+0.5)/95));
-   check(policy.run('pickRandomRamenShop().id')===index+1, 'roulette equal interval selects ID '+(index+1));
+ for (const id of rouletteIds) {
+   policy.run('Math.random=()=>'+drawFor(id));
+   check(policy.run('pickRandomRamenShop().id')===id, 'roulette equal interval selects ID '+id);
    policy.get('start-roulette').click();
-   check(!resultTexts(policy).includes(korakuenNote), 'roulette note waits for final result '+(index+1));
+   check(!resultTexts(policy).includes(korakuenNote), 'roulette note waits for final result '+id);
    policy.runTimers();
    const texts=resultTexts(policy);
-   check(texts.some(t=>t==='🎉 本日の運命のお店は… '+policy.run('shopData['+index+'].name')+'！'), 'roulette completes with selected ID '+(index+1));
-   check(texts.filter(t=>t===korakuenNote).length===([92,93].includes(index+1)?1:0), 'roulette note only for Korakuen '+(index+1));
-   check(!policy.get('start-roulette').disabled, 'roulette can run again '+(index+1));
+   check(texts.some(t=>t==='🎉 本日の運命のお店は… '+policy.run('shopData['+(id-1)+'].name')+'！'), 'roulette completes with selected ID '+id);
+   check(texts.filter(t=>t===korakuenNote).length===([92,93].includes(id)?1:0), 'roulette note only for Korakuen '+id);
+   check(!policy.get('start-roulette').disabled, 'roulette can run again '+id);
  }
  check(policy.get('shops').children.length===95 && policy.run('visited.length')===69 && policy.storage.get('kitakata-ramen-visited-v1')===saved69, '95 cards and saved 69 visits untouched');
  policy.get('shop-search').value='幸楽苑'; policy.get('shop-search').fire('input');
@@ -283,7 +286,7 @@ if (require.main === module) (async()=>{
  for (const id of [92,93,2]) {
    for (const phase of ['before-first-spin','mid-spin','before-final-spin']) {
      const x=await boot({now:'2026-11-09T12:00:00',timers:true});
-     x.run('let soundCount=0; playPokoSound=()=>soundCount++; Math.random=()=>'+((id-1+0.5)/95));
+     x.run('let soundCount=0; playPokoSound=()=>soundCount++; Math.random=()=>'+drawFor(id));
      x.get('start-roulette').click();
      const spins=phase==='before-first-spin'?0:phase==='mid-spin'?7:14;
      for(let i=0;i<spins;i++) x.takeNextTimer()();
@@ -305,19 +308,19 @@ if (require.main === module) (async()=>{
  repeated.run('let soundCount=0; playPokoSound=()=>soundCount++;');
  const staleCallbacks=[];
  for (const id of [92,93,2,92]) {
-   repeated.run('Math.random=()=>'+((id-1+0.5)/95));
+   repeated.run('Math.random=()=>'+drawFor(id));
    // DOMスタブではdisabled中のクリックも配送し、連続開始に対する防御も確認。
    repeated.get('start-roulette').click();
    staleCallbacks.push(repeated.takeNextTimer());
  }
- repeated.run('Math.random=()=>1.5/95;'); repeated.get('start-roulette').click();
+ repeated.run('Math.random=()=>'+drawFor(2)); repeated.get('start-roulette').click();
  const repeatedSnapshot=panelSnapshot(repeated);
  for(const callback of staleCallbacks) callback();
  check(panelSnapshot(repeated)===repeatedSnapshot && repeated.pendingTimers()===1 && repeated.get('start-roulette').disabled, 'rapid starts leave only newest roulette active');
  repeated.runTimers();
  check(resultTexts(repeated).some(t=>t==='🎉 本日の運命のお店は… ラーメン一平！') && !resultTexts(repeated).includes(korakuenNote) && repeated.run('soundCount')===1, 'rapid starts complete only latest result and sound');
  for (const id of [92,93,2]) {
-   repeated.run('Math.random=()=>'+((id-1+0.5)/95)); repeated.get('start-roulette').click(); repeated.runTimers();
+   repeated.run('Math.random=()=>'+drawFor(id)); repeated.get('start-roulette').click(); repeated.runTimers();
    check(resultTexts(repeated).filter(t=>t===korakuenNote).length===([92,93].includes(id)?1:0) && repeated.pendingTimers()===0 && !repeated.get('start-roulette').disabled, 'redraw after completion has no stale note '+id);
  }
  // 実際にキュー内にあるタイマーもclearTimeoutで除去される。

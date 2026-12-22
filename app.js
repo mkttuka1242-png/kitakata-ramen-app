@@ -108,7 +108,11 @@ function hoursForDate(shop, date, weekend, utc = false) {
     ([4,5,6,7,8,9,10,11].includes(month) && weekend && shop.springToAutumnWeekendHours) ||
     shop.hoursByDay?.[weekday] || (weekend ? shop.hoursWeekend || shop.hours : shop.hoursWeekday || shop.hours);
 }
+
+const unconfirmedShopStatus = { status: "unknown", label: "営業状況未確認", statusUnconfirmed: true };
+
 function scheduleForDate(shop, date, utc = false) {
+  if (unconfirmedShopIds.has(shop.id)) return unconfirmedShopStatus;
   const key = dateKey(date, utc);
   const closure = shopClosureOn(shop.id, key);
   if (closure) return { status: "closed", label: closure.label };
@@ -216,6 +220,7 @@ function hasRegisteredClosedDays(shop) {
 }
 
 function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false, closureDate = date) {
+  if (unconfirmedShopIds.has(shop.id)) return unconfirmedShopStatus;
   const closure = getShopClosure(shop.id, closureDate);
   if (closure) return { status: "closed", label: closure.label, closure };
   if (!date || Number.isNaN(date.getTime())) return { status: "unknown", label: "訪問日を決めてから営業情報をご確認ください" };
@@ -268,11 +273,11 @@ function specialOpeningEndsAt(day, opening, shopId) {
 
 function upcomingShopNotices(shopId, clock) {
   const today = dateKey(clock, true);
-  const closures = (shopClosures[shopId] ?? []).filter(({ endDate }) => !endDate || endDate >= today);
+  const closures = (shopClosures[shopId] ?? []).filter(period => isClosureNoticeVisible(period, today));
   const openings = Object.entries(shopSpecialOpenings[shopId] ?? {})
     .filter(([day, opening]) => !shopClosureOn(shopId, day) && clock.getTime() < specialOpeningEndsAt(day, opening, shopId))
     .map(([day, opening]) => ({ ...opening, startDate: day, endDate: day }));
-  return [...closures, ...openings].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return [...closures, ...openings].sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""));
 }
 
 function shopNoticeDate(day) {
@@ -305,12 +310,17 @@ function shopNoticeList(notices, sharedSource) {
   for (const notice of notices) {
     const item = document.createElement("li");
     const date = document.createElement("span");
-    const start = shopNoticeDate(notice.startDate);
     date.className = "shop-notice-date";
-    date.textContent = !notice.endDate ? start + "から" :
-      notice.startDate === notice.endDate ? start : start + "〜" + shopNoticeDate(notice.endDate);
+    if (notice.startDate === null) {
+      date.textContent = notice.announcedOn ? shopNoticeDate(notice.announcedOn) + "告知" : "開始日不明";
+    } else {
+      const start = shopNoticeDate(notice.startDate);
+      date.textContent = !notice.endDate ? start + "から" :
+        notice.startDate === notice.endDate ? start : start + "〜" + shopNoticeDate(notice.endDate);
+    }
     const outcome = document.createElement("span");
-    outcome.textContent = notice.opensAt ? notice.opensAt + "から営業" :
+    outcome.textContent = notice.startDate === null && notice.announcedOn ? "休業開始日不明" :
+      notice.opensAt ? notice.opensAt + "から営業" :
       (notice.hours || notice.hoursUnconfirmed) ? formatSpecialOpeningHours(notice) : notice.label;
     item.append(date, outcome);
     if (notice.opensAt && notice.note) {
@@ -373,16 +383,17 @@ function refreshHours() {
     const info = shopHoursStatus(shop, now);
     status.textContent = info.label === "営業時間不明" ? "営業情報確認中" : info.label;
     status.dataset.state = info.status;
-    const relocating = info.closure?.type === "relocation";
-    hours.parentElement.hidden = relocating;
-    regularClosure.parentElement.hidden = relocating;
+    const hideRegularHours = info.closure?.type === "relocation" ||
+      info.closure?.startDate === null || info.statusUnconfirmed === true;
+    hours.parentElement.hidden = hideRegularHours;
+    regularClosure.parentElement.hidden = hideRegularHours;
     const opening = info.specialOpening ?? info.overnightOpening;
     const registeredHours = info.overnightHours ?? registeredHoursForDate(shop, clock, true);
     hours.textContent = opening ? formatSpecialOpeningHours(opening) :
       registeredHours ? withHoursNote(formatServiceHours(registeredHours, "～"), shop.hoursNote) : "確認中";
 
-    closure.parentElement.hidden = !info.closure;
-    if (info.closure) {
+    closure.parentElement.hidden = !info.closure?.startDate;
+    if (info.closure?.startDate) {
       const { startDate, endDate } = info.closure;
       closure.textContent = endDate === startDate ? startDate : `${startDate}～${endDate ?? "再開未定"}`;
     }
