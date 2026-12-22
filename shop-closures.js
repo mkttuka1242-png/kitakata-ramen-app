@@ -139,6 +139,28 @@ const shopClosures = {
       sourceUrl: "https://www.umai-kitakata.co.jp/news/310/",
     },
   ],
+  32: [
+    {
+      type: "temporary",
+      label: "年末年始休業",
+      startDate: "2026-12-31",
+      endDate: "2027-01-01",
+      checkedOn: "2026-12-21",
+      sourceName: "会津田舎家公式サイト（店舗情報）",
+      sourceUrl: "https://aizu-inakaya.com/about",
+    },
+  ],
+  40: [
+    {
+      type: "temporary",
+      label: "年末年始休業",
+      startDate: "2026-12-30",
+      endDate: "2027-01-03",
+      checkedOn: "2026-12-21",
+      sourceName: "喜一公式サイト（営業カレンダー）",
+      sourceUrl: "https://kiichi.co/",
+    },
+  ],
   45: [
     {
       type: "temporary",

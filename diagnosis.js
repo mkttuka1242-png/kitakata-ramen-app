@@ -61,7 +61,8 @@ function focusDiagnosisHeading() {
   heading.focus();
 }
 
-function renderDiagnosisStep(html) {
+function renderDiagnosisStep(html, isResult = false) {
+  diagnosisResultUpdates = isResult ? [] : null;
   window.ramenDawnNote?.unmount();
   cancelRoulette();
   diagnosisPanel.hidden = false;
@@ -260,7 +261,7 @@ function confirmDiagnosisPurpose(purpose) {
   if (!ensureVisitTimingAvailable()) return;
   diagnosisPurpose = purpose;
   shownDiagnosisShops.clear();
-  finishDiagnosis(pickRecommendedRamenShop());
+  finishDiagnosis(pickDiagnosisResult());
 }
 
 diagnosisButton.addEventListener("click", () => {
@@ -371,7 +372,24 @@ diagnosisPanel.addEventListener("change", event => {
 
 // 日時・季節・深夜の判定は本体と共通。診断は定休日未登録を要確認とする。
 function diagnosisShopStatus(shop, date, checkTime = false, closureDate = date) {
-  return shopHoursStatus(shop, date, checkTime, true, closureDate);
+  const info = shopHoursStatus(shop, date, checkTime, true, closureDate);
+  if (visitTiming !== "now" || !checkTime || info.status !== "closed" || info.closure) return info;
+
+  // 開店前の案内だけを追加し、営業中の候補には含めない。
+  const clock = japanScheduleClock(date);
+  const opening = info.specialOpening;
+  if (!opening && !hasRegisteredClosedDays(shop)) return info;
+  const minutes = clock.getUTCHours() * 60 + clock.getUTCMinutes();
+  let starts;
+  if (opening?.opensAt) {
+    const [hour, minute] = opening.opensAt.split(":").map(Number);
+    starts = [hour * 60 + minute];
+  } else {
+    const schedule = opening ?? scheduleForDate(shop, clock, true);
+    starts = servicePeriods(schedule.hours).map(period => period.start);
+  }
+  const next = Math.min(...starts.filter(start => start > minutes));
+  return next - minutes <= 30 ? { ...info, minutesToOpen: next - minutes } : info;
 }
 
 const diagnosisNearbyNames = ["食堂 松", "喜多方ラーメン専門店 喜鈴 喜多方店", "会津田舎家", "葵飯店", "喜多屋", "ラーメン酒場 ばってん", "麺や玄", "ラーメンSHOPくるくる軒"];
@@ -402,6 +420,7 @@ function diagnosisOpeningMessage(info, date, timing = visitTiming) {
     return today ? "本日は臨時休業です。" : "ご希望の日は臨時休業の予定です。";
   }
   if (!date) return "来店日が決まったら、営業時間をご確認ください。";
+  if (timing === "now" && info?.minutesToOpen) return `まもなく開店（あと${info.minutesToOpen}分）`;
   if (info?.specialOpening?.hoursUnconfirmed || info?.status === "last-order-ended") return info.label;
   if (info?.specialOpening?.opensAt) {
     if (info.status === "unknown") return "閉店時刻が決まっていないため、ご希望の時刻の営業予定は確認できませんでした。";
@@ -419,40 +438,14 @@ function diagnosisOpeningMessage(info, date, timing = visitTiming) {
 function showDiagnosisAlternatives(kind) {
   window.ramenDawnNote?.unmount();
   cancelRoulette();
-  const date = getVisitDate();
-  const closureDate = getDiagnosisClosureDate();
-  const names = kind === "nearby" ? diagnosisNearbyNames : diagnosisRelatedNames;
-  const eligible = getDiagnosisCandidates(closureDate);
-  const matches = names.map(name => eligible.find(shop => shop.name === name)).filter(Boolean);
-  const checked = matches.map(shop => ({ shop, info: diagnosisShopStatus(shop, date, Boolean(date), closureDate) }));
-  const heading = kind === "nearby" ? "坂内食堂の近くにあるお店" : "坂内食堂ゆかりのお店";
+  diagnosisResultUpdates = [];
   diagnosisPanel.replaceChildren();
   const title = document.createElement("h2");
-  title.textContent = heading;
-  diagnosisPanel.append(title);
-  if (!matches.length) {
-    appendDiagnosisText("ご案内できるお店が見つかりませんでした。条件を変えて探してみてください。", "status");
-  } else {
-    const groups = [
-      ["possible", "ご希望の時間に営業予定のお店"],
-      ["unknown", "営業予定がわからないお店"],
-      ["last-order-ended", "ラストオーダーが終了したお店"],
-      ["closed", "定休日・営業時間外のお店"],
-    ];
-    for (const [state, label] of groups) {
-      const shops = checked.filter(({ info }) => info.status === state);
-      if (!shops.length) continue;
-      const groupTitle = document.createElement("h3");
-      groupTitle.textContent = label;
-      const list = document.createElement("ul");
-      for (const { shop, info } of shops) {
-        const item = document.createElement("li");
-        item.textContent = shop.name + " — " + diagnosisOpeningMessage(info, date);
-        list.append(item);
-      }
-      diagnosisPanel.append(groupTitle, list);
-    }
-  }
+  title.textContent = kind === "nearby" ? "坂内食堂の近くにあるお店" : "坂内食堂ゆかりのお店";
+  const results = document.createElement("div");
+  diagnosisPanel.append(title, results);
+  renderDiagnosisAlternatives(kind, results);
+  diagnosisResultUpdates.push(() => renderDiagnosisAlternatives(kind, results));
   if (kind === "related") {
     appendDiagnosisText("会津若松市の「坂新」も坂内食堂ゆかりのお店です。足を延ばす場合は、営業時間をご確認ください。");
   }
@@ -463,6 +456,43 @@ function showDiagnosisAlternatives(kind) {
   diagnosisPanel.append(back);
   appendDiagnosisText(DIAGNOSIS_HOURS_NOTICE).className = "diagnosis-note";
   focusDiagnosisHeading();
+}
+
+function renderDiagnosisAlternatives(kind, results) {
+  const date = getVisitDate();
+  const closureDate = getDiagnosisClosureDate();
+  const names = kind === "nearby" ? diagnosisNearbyNames : diagnosisRelatedNames;
+  const eligible = getDiagnosisCandidates(closureDate);
+  const matches = names.map(name => eligible.find(shop => shop.name === name)).filter(Boolean);
+  const checked = matches.map(shop => ({ shop, info: diagnosisShopStatus(shop, date, Boolean(date), closureDate) }));
+  results.replaceChildren();
+  if (!matches.length) {
+    const message = document.createElement("p");
+    message.setAttribute("role", "status");
+    message.textContent = "ご案内できるお店が見つかりませんでした。条件を変えて探してみてください。";
+    results.append(message);
+  } else {
+    const groups = [
+      ["possible", "ご希望の時間に営業予定のお店"],
+      ["soon", "まもなく開店するお店"],
+      ["unknown", "営業予定がわからないお店"],
+      ["last-order-ended", "ラストオーダーが終了したお店"],
+      ["closed", "定休日・営業時間外のお店"],
+    ];
+    for (const [state, label] of groups) {
+      const shops = checked.filter(({ info }) => (info.minutesToOpen ? "soon" : info.status) === state);
+      if (!shops.length) continue;
+      const groupTitle = document.createElement("h3");
+      groupTitle.textContent = label;
+      const list = document.createElement("ul");
+      for (const { shop, info } of shops) {
+        const item = document.createElement("li");
+        item.textContent = shop.name + " — " + diagnosisOpeningMessage(info, date);
+        list.append(item);
+      }
+      results.append(groupTitle, list);
+    }
+  }
 }
 
 const diagnosisComments = {
@@ -499,6 +529,20 @@ function chooseDiagnosisComment(shop) {
 
 let lastDiagnosisShop = null;
 let lastDiagnosisComment = null;
+// null は質問中・ルーレット・非表示。結果画面では、表示中の営業情報だけを更新する。
+let diagnosisResultUpdates = null;
+window.addEventListener("kitakata:hours-updated", () => {
+  if (visitTiming === "now") diagnosisResultUpdates?.forEach(update => update());
+});
+window.addEventListener("kitakata:shop-search", () => {
+  if (!diagnosisResultUpdates) return;
+  diagnosisResultUpdates = null;
+  lastDiagnosisShop = null;
+  lastDiagnosisComment = null;
+  shownDiagnosisShops.clear();
+  diagnosisPanel.hidden = true;
+  diagnosisPanel.replaceChildren();
+});
 
 function appendDiagnosisText(text, role) {
   const paragraph = document.createElement("p");
@@ -527,7 +571,7 @@ function restartDiagnosisConditions() {
 
 function showAnotherDiagnosisShop() {
   if (!ensureVisitTimingAvailable()) return;
-  const shop = pickRecommendedRamenShop({ another: true });
+  const shop = pickDiagnosisResult({ another: true });
   if (shop) finishDiagnosis(shop);
   else showDiagnosisResult(null, { exhausted: true });
 }
@@ -609,14 +653,20 @@ function appendDiagnosisShopDetails(shop, date, closureDate) {
   name.textContent = shop.name;
   const details = document.createElement("dl");
   details.className = "diagnosis-shop-details";
-  const info = diagnosisShopStatus(shop, date, Boolean(date), closureDate);
   const regularClosure = regularClosureText(shop);
-  for (const [label, value] of [
-    ["希望日時", diagnosisVisitLabel(date)],
-    ["営業予定", diagnosisOpeningMessage(info, date)],
-    diagnosisHoursDetails(shop, date, info),
-    ["定休日", regularClosure === "登録なし" ? "わかりません" : regularClosure],
-  ]) appendShopDetail(details, label, value);
+  function renderDetails(visit, day) {
+    const info = diagnosisShopStatus(shop, visit, Boolean(visit), day);
+    details.replaceChildren();
+    appendShopDetail(details, "希望日時", diagnosisVisitLabel(visit));
+    appendShopDetail(details, "営業予定", diagnosisOpeningMessage(info, visit));
+    appendShopDetail(details, ...diagnosisHoursDetails(shop, visit, info));
+    appendShopDetail(details, "定休日", regularClosure === "登録なし" ? "わかりません" : regularClosure);
+  }
+  renderDetails(date, closureDate);
+  diagnosisResultUpdates.push(() => {
+    const now = new Date();
+    renderDetails(now, now);
+  });
   diagnosisPanel.append(name, details);
 
   const map = document.createElement("a");
@@ -637,11 +687,12 @@ function showDiagnosisResult(shop, { exhausted = false, comment = shop === lastD
   const closure = shop && getShopClosure(shop.id, closureDate);
   if (closure && !shop.diagnosisClosure) shop = null;
   lastDiagnosisShop = shop;
+  diagnosisResultUpdates = [];
   lastDiagnosisComment = comment && canShowDiagnosisComment(shop, getVisitDate()) ? comment : null;
   diagnosisPanel.hidden = false;
   diagnosisPanel.replaceChildren();
   const heading = document.createElement("h2");
-  const needsGuidance = shop?.diagnosisUnknown || shop?.diagnosisClosed;
+  const needsGuidance = shop?.diagnosisUnknown || shop?.diagnosisClosed || shop?.diagnosisOpeningSoon;
   heading.textContent = needsGuidance ? shop.name + "の営業案内" :
     shop ? "あなたにおすすめのお店" : "お店が見つかりませんでした";
   diagnosisPanel.append(heading);
@@ -717,7 +768,7 @@ diagnosisPanel.addEventListener("click", event => {
     '</div><p id="bannai-date-result" role="status" hidden></p>',
     '<button type="button" data-diagnosis-back>坂内食堂の案内に戻る</button>',
     '<p class="diagnosis-note">' + DIAGNOSIS_HOURS_NOTICE + '</p>',
-  ].join(""));
+  ].join(""), true);
 });
 
 diagnosisPanel.addEventListener("change", event => {
@@ -817,6 +868,27 @@ function pickDiagnosisCrawlPair(candidates) {
   return pairs[Math.floor(Math.random() * pairs.length)];
 }
 
+// 営業時間内の候補がなければ、希望に合う中で次に開店する店の営業案内を出す。
+function pickDiagnosisResult(options) {
+  const recommended = pickRecommendedRamenShop(options);
+  if (recommended || visitTiming !== "now") return recommended;
+  const now = new Date();
+  let next = null;
+  let shortest = Infinity;
+  for (const shop of getDiagnosisCandidates(now)) {
+    if (shownDiagnosisShops.has(shop.id)) continue;
+    if (diagnosisPurpose === "classic" && !Object.hasOwn(classicDiagnosisEvidence, shop.id)) continue;
+    if (diagnosisPurpose === "local" && !Object.hasOwn(localDiagnosisEvidence, shop.id)) continue;
+    if (diagnosisPurpose === "new" && visited.includes(shop.id)) continue;
+    const { minutesToOpen } = diagnosisShopStatus(shop, now, true);
+    if (minutesToOpen && minutesToOpen < shortest) {
+      shortest = minutesToOpen;
+      next = shop;
+    }
+  }
+  return next && { ...next, diagnosisOpeningSoon: true };
+}
+
 function pickRecommendedRamenShop({ another = false } = {}) {
   const date = getVisitDate();
   if (diagnosisPurpose === "quick" && !date) return null;
@@ -894,6 +966,7 @@ function pickRecommendedRamenShop({ another = false } = {}) {
 }
 
 function showRandomRamenResult() {
+  diagnosisResultUpdates = null;
   window.ramenDawnNote?.unmount();
   cancelRoulette();
   trackUsage('roulette_start');

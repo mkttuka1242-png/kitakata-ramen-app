@@ -47,7 +47,53 @@ function panelText(node) {
   return [node.textContent, ...node.children.map(panelText)].join('\n');
 }
 
+async function verifySearchFilters() {
+  const app = await boot({ now: '2026-12-21T06:47:00+09:00', stored: '[14]', timers: true });
+  const { get, run } = app;
+  const { pin, visible } = loadMap(app, '坂内食堂');
+  const open = get('filter-open');
+  const input = get('shop-search');
+  const panel = get('diagnosis-panel');
+  const card = run('shopCards.find(c => c.shop.id === 14).card');
+  const search = value => { input.value = value; input.fire('input'); };
+  function checkState(enabled, found, label) {
+    equal(run('openFilter'), enabled, label + ' filter');
+    equal(open.classList.contains('active'), enabled, label + ' active button');
+    equal(open.attributes['aria-pressed'], String(enabled), label + ' pressed state');
+    equal(!card.hidden, found, label + ' card');
+    equal(visible.has(pin), found, label + ' pin');
+    equal(visible.size, Number(found), label + ' visible pins');
+    equal(get('result-count').textContent, '表示中 ' + Number(found) + '店', label + ' count');
+    equal(get('map-message').textContent.includes('位置確認済み ' + Number(found) + ' 店'), true, label + ' map count');
+  }
+  get('area-filter').value = '喜多方（市街地）';
+  get('filter-visited').click();
+  open.click();
+  run('visitTiming = "now"; diagnosisPurpose = "bannai"; finishDiagnosis(pickRecommendedRamenShop())');
+  search('　 ');
+  checkState(true, false, 'blank input');
+  equal(panel.hidden, false, 'blank input keeps guidance');
+  search('坂内');
+  checkState(false, true, 'search reveals shop before opening');
+  equal(panel.hidden && panel.children.length === 0, true, 'entire result panel dismissed');
+  equal(run('visitFilter'), 'visited', 'visit filter preserved');
+  equal(get('area-filter').value, '喜多方（市街地）', 'area preserved');
+  open.click();
+  run('refreshHours()');
+  checkState(true, false, 'explicit filter persists through refresh');
+  search('');
+  checkState(true, false, 'clearing search does not cancel explicit filter');
+  equal(panel.hidden, true, 'result stays hidden');
+  search('坂内食堂');
+  checkState(false, true, 'next search');
+  app.setNow('2026-12-21T07:00:00+09:00');
+  run('refreshHours()');
+  open.click();
+  checkState(true, true, 'user can re-enable filter after opening');
+}
+
 (async () => {
+  await verifySearchFilters();
   const app = await boot({ stored: saved, now: '2026-11-29T12:00:00+09:00', timers: true });
   const { run } = app;
   const card = app.shopCard(76);
