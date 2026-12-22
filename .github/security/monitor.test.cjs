@@ -73,6 +73,13 @@ test('the two New Year sources are restricted to their HTTPS origins in shop-clo
   }
 });
 
+test('the text-only closure notice does not authorize a Ramenkai link', () => {
+  for (const scheme of ['http', 'https']) {
+    const url = scheme + '://www.ramenkai.com/news/';
+    assert.deepEqual(kinds(checks.scanOrigins('shop-closures.js', url)), ['ANOMALY']);
+  }
+});
+
 test('the city notice origin is limited to HTTPS in index.html and is not a CDN', () => {
   const url = 'https://www.city.kitakata.fukushima.jp/soshiki/syoukan/59403.html';
   assert.deepEqual(checks.scanOrigins('index.html', url), []);
@@ -196,24 +203,24 @@ async function assertAdvisoryBlocked(context, getJson = advisoryFixture()) {
   assert.ok(result.some(issue => issue.kind === 'UNVERIFIED' && issue.blocking));
 }
 
-test('the approved candidate commit and all three source hashes match the December 22 review', () => {
+test('the approved candidate commit and all three source hashes match the December 23 review', () => {
   assert.deepEqual(reviewedCandidate, {
-    commit: 'af61d4289653912f5c4f32c0d9eedd73466436ab',
+    commit: '2b7fc6112c52266bd3744e18b1011ddb360229e3',
     sourceSha256: {
-      'map-view.js': '10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9',
-      'app.js': 'a83fd8a4f9f44019f933e860e117cd247834f84bb087ad917d75eb3df18f3c54',
-      'index.html': '8957064bfc59e4fb3bb10c4e9cb68fe871f11c0d6634cea353f13a182f2cd5d3',
+      'map-view.js': '90943fa2f174b447d514d40cea0b00a6433ed1684a11188eee78c28543c20cf5',
+      'app.js': '393ea2c7fd8a08f2ff73f6f0fcd71854f3265ef67acd789cba57a1cd66e80c6a',
+      'index.html': 'bb4d0fc8515877903f29345f3b82c68bfcb19c9ff52749bc5e880a38e00a45a5',
     },
   });
 });
 
-test('the December 22 production hashes are pinned and retired or unreviewed sources are rejected', async () => {
-  assert.equal(tracked.assessment.assessedOn, '2026-12-22');
+test('the December 23 main hashes are pinned and retired or unreviewed sources are rejected', async () => {
+  assert.equal(tracked.assessment.assessedOn, '2026-12-23');
   assert.equal(tracked.assessment.reviewBy, '2027-01-08');
   assert.deepEqual(tracked.assessment.sourceSha256, {
     'map-view.js': '10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9',
-    'app.js': '0e553818576ececdff7cc9ba1fbf584b7206d8b68c49c231c68a6d7dfda25b86',
-    'index.html': 'eac13abf626c6f6c828c34ff929064a5a9b4628e83c4b5ecfe2ee8b811647fe0',
+    'app.js': 'a83fd8a4f9f44019f933e860e117cd247834f84bb087ad917d75eb3df18f3c54',
+    'index.html': '8957064bfc59e4fb3bb10c4e9cb68fe871f11c0d6634cea353f13a182f2cd5d3',
   });
   await assertAdvisoryBlocked({ ...reviewedContext(), sourceHashes: new Map(Object.entries(retiredHashes)) });
   await assertAdvisoryBlocked({ ...reviewedContext(), today: '2026-12-21' });
@@ -222,6 +229,15 @@ test('the December 22 production hashes are pinned and retired or unreviewed sou
     context.sourceHashes.set(file, checks.sourceDigest('unreviewed change to ' + file));
     await assertAdvisoryBlocked(context);
   }
+});
+
+test('the retired main from before PR #31 is blocked', async () => {
+  const sourceHashes = new Map(Object.entries({
+    'map-view.js': '10d8dde5df266f228ea4e0cc597de092b6f1cf38ec1f6477483f5e4b41d1abd9',
+    'app.js': '0e553818576ececdff7cc9ba1fbf584b7206d8b68c49c231c68a6d7dfda25b86',
+    'index.html': 'eac13abf626c6f6c828c34ff929064a5a9b4628e83c4b5ecfe2ee8b811647fe0',
+  }));
+  await assertAdvisoryBlocked({ ...reviewedContext(), sourceHashes });
 });
 
 test('the complete reviewed candidate is accepted through January 8 in Japan', async () => {
