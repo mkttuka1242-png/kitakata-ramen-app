@@ -26,6 +26,13 @@
 
 `app.js`、`index.html`、`map-view.js` のSHA-256は、現行版または再評価済み候補の一組と完全一致する必要があります。現行版に `index.html` のハッシュも記録し、現行版と候補版のファイルを混在させた状態を拒否します。両方の再評価期限は日本時間の2027年1月8日（当日を含む）です。
 
+#### 2026年12月23日　赤れんが・春園・ニーハオの営業状況表示
+
+- [PR #31 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/8e07378fe3c81254038e97f8301c432a0f229086) の3ファイルは前回の候補 `af61d42` と一致した。この組を `sourceSha256` に移し、旧版 `6961bb2` の組を承認対象から外した。
+- 公開候補 `2b7fc6112c52266bd3744e18b1011ddb360229e3` の Git オブジェクトから LF 正規化後の SHA-256 を再計算し、12月23日の再審査値に一致した3件とコミット SHA を `reviewedCandidate` に登録した。両版とも再審査期限は日本時間の2027年1月8日（当日を含む）のまま。
+- [GitHub Advisory Database](https://github.com/advisories/GHSA-h5cx-hfj5-x8v3) と [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-69993) の更新日時は登録値と一致した。Leaflet 1.9.4 は引き続き CVE-2025-69993 の対象。今回も `map-view.js` の `bindPopup` 1か所に DOM 要素を渡し、店名・所在地・営業状態を `textContent` で設定する。地図には営業状況未確認の表示条件を追加した。座標の有限値検査、Google マップの固定接続先、検索値のエンコード、別タブの保護は維持した。
+- 赤れんがの休業開始日は不明。告知日より前には休業扱いにしない。喜多方老麺会の証明書が期限切れだったため、出典名と告知日を文字で表示し、`shop-closures.js` の許可先は追加しない。春園とニーハオは営業状況未確認として扱う。
+
 #### 2026年12月22日　現行本番の再確認と公開候補の登録
 
 - [main 6961bb2](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/6961bb2d546db2b05be4b29526f5bb565a277b74)、本番配信、[前回の候補 37bb472](review-shop-info-20261217.md) の3ファイルをLF正規化後のSHA-256で照合した。全件一致した組を `sourceSha256` に移し、旧本番 b81e4ee の組を承認対象から外した。再評価日は12月22日、期限は2027年1月8日のまま。
