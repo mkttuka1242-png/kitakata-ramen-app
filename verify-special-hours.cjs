@@ -140,6 +140,54 @@ function openTestMap(app) {
   return { markerFor, visibleMarkers };
 }
 
+async function verifyNewYearClosures() {
+  const app = await boot({ now: '2026-12-21T12:00:00+09:00', timers: true });
+  const { get, run, setNow } = app;
+  const { markerFor, visibleMarkers } = openTestMap(app);
+  for (const [id, hours, sourceUrl, before, days, after] of [
+    [32, '11:00-14:00,17:00-22:00', 'https://aizu-inakaya.com/about', '2026-12-30',
+      ['2026-12-31', '2027-01-01'], '2027-01-02'],
+    [40, '09:00-14:00', 'https://kiichi.co/', '2026-12-29',
+      ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'], '2027-01-04'],
+  ]) {
+    const card = run('shopCards.find(c => c.shop.id === ' + id + ')');
+    const marker = markerFor(card.shop.name);
+    const period = run('shopClosures[' + id + '][0]');
+    equal(card.shop.hours, hours, id + ' ordinary hours unchanged');
+    equal(period.checkedOn, '2026-12-21', id + ' verification date');
+    equal(period.sourceUrl, sourceUrl, id + ' official source');
+    equal(period.type, 'temporary', id + ' temporary closure');
+    setNow(before + 'T23:59:59.999+09:00');
+    run('refreshHours()');
+    equal(run('getShopClosure(' + id + ')'), null, id + ' before first midnight');
+    const link = card.scheduleNotice.querySelector('.shop-notice-source').children[0];
+    equal(link.href, sourceUrl, id + ' notice link');
+    equal(link.rel, 'noopener noreferrer', id + ' isolated link');
+    get('filter-open').click();
+    for (const day of days) {
+      equal(run(`getShopSpecialOpening(${id}, "${day}")`), null, id + ' no special hours ' + day);
+      for (const time of ['00:00:00', '12:00:00', '23:59:59.999']) {
+        const instant = day + 'T' + time + '+09:00';
+        setNow(instant);
+        run('refreshHours()');
+        equal(card.status.textContent, '年末年始休業', id + ' label ' + instant);
+        equal(card.card.hidden, true, id + ' open filter ' + instant);
+        equal(visibleMarkers.has(marker), false, id + ' map filter ' + instant);
+        equal(run(`getDiagnosisCandidates().some(s => s.id === ${id})`), false, id + ' diagnosis ' + instant);
+      }
+    }
+    setNow(after + 'T00:00:00+09:00');
+    run('refreshHours()');
+    equal(run('getShopClosure(' + id + ')'), null, id + ' after last midnight');
+    equal(card.scheduleNotice.parentElement.hidden, true, id + ' expired notice');
+    setNow(after + 'T12:00:00+09:00');
+    run('refreshHours()');
+    equal(card.card.hidden, false, id + ' ordinary service resumes');
+    equal(visibleMarkers.has(marker), true, id + ' marker restored');
+    get('filter-all').click();
+  }
+}
+
 async function verifyShunjitsuName() {
   const key = 'kitakata-ramen-visited-v1';
   const stored = '[2,85]';
@@ -492,6 +540,7 @@ async function verifyLastOrderPeriods() {
   const app = await boot({ now: '2026-12-29T12:00:00+09:00' });
   const { run, get, setNow, storage } = app;
   verifyRegisteredHours(run);
+  await verifyNewYearClosures();
   run('const ippei = shopData.find(shop=>shop.id===2); const card=shopCards.find(entry=>entry.shop.id===2);');
   equal(run('ippei.hours'), '07:00-16:00', 'ordinary hours retained');
   equal(run('ippei.closedDays.join(",")'), '3', 'weekly closure retained');

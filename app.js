@@ -210,6 +210,11 @@ function specialOpeningStatus(opening, clock, checkTime) {
   return { ...info, status: "closed", label: "営業時間外" };
 }
 
+function hasRegisteredClosedDays(shop) {
+  return Array.isArray(shop.closedDays) || shop.firstWeekdayClosed !== undefined ||
+    shop.lastWeekdayClosed !== undefined || Array.isArray(shop.winterClosedDays);
+}
+
 function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false, closureDate = date) {
   const closure = getShopClosure(shop.id, closureDate);
   if (closure) return { status: "closed", label: closure.label, closure };
@@ -218,9 +223,7 @@ function shopHoursStatus(shop, date, checkTime = true, requireClosedDays = false
   const specialOpening = getShopSpecialOpening(shop.id, dateKey(clock, true));
   if (specialOpening) return specialOpeningStatus(specialOpening, clock, checkTime);
   const today = scheduleForDate(shop, clock, true);
-  const hasClosedDays = Array.isArray(shop.closedDays) || shop.firstWeekdayClosed !== undefined ||
-    shop.lastWeekdayClosed !== undefined || Array.isArray(shop.winterClosedDays);
-  const needsClosureInfo = requireClosedDays && !hasClosedDays;
+  const needsClosureInfo = requireClosedDays && !hasRegisteredClosedDays(shop);
   const unknown = { status: "unknown", label: "判定できません" };
   if (!checkTime) {
     if (today.status !== "possible") return today;
@@ -386,6 +389,7 @@ function refreshHours() {
     refreshShopNotices(shopCard, clock);
   });
   applyFilters();
+  window.dispatchEvent(new Event("kitakata:hours-updated"));
 }
 async function loadHolidays() {
   const controller = new AbortController();
@@ -521,10 +525,14 @@ resetButton.addEventListener("click", () => {
 });
 
 updateCount();
-filterOpenButton.addEventListener("click", () => {
-  openFilter = !openFilter;
-applyFilters();
+function setOpenFilter(enabled) {
+  openFilter = enabled;
   filterOpenButton.classList.toggle("active", openFilter);
+  filterOpenButton.setAttribute("aria-pressed", String(openFilter));
+}
+filterOpenButton.addEventListener("click", () => {
+  setOpenFilter(!openFilter);
+  applyFilters();
 });
 function setActiveFilter(activeButton) {
 [filterAllButton, filterVisitedButton, filterUnvisitedButton].forEach((button) => {
@@ -558,14 +566,19 @@ document.getElementById("result-count").textContent = `表示中 ${visibleCount}
 window.dispatchEvent(new Event("kitakata:filters-updated"));
 }  
 
-shopSearch.addEventListener("input", applyFilters);
+shopSearch.addEventListener("input", () => {
+  if (shopSearch.value.trim()) {
+    if (openFilter) setOpenFilter(false);
+    window.dispatchEvent(new Event("kitakata:shop-search"));
+  }
+  applyFilters();
+});
 areaFilter.addEventListener("change", applyFilters);
 filterAllButton.addEventListener("click", () => {
   visitFilter = "all";
-  openFilter = false;
-  filterOpenButton.classList.remove("active");
-setActiveFilter(filterAllButton);
-applyFilters(); 
+  setOpenFilter(false);
+  setActiveFilter(filterAllButton);
+  applyFilters();
 });
 filterVisitedButton.addEventListener("click", () => {
 visitFilter = "visited";

@@ -62,7 +62,101 @@ function diagnosisUI(app) {
   };
 }
 
+async function verifyOpeningGuidance() {
+  const app = await boot({ now: '2026-12-21T06:29:00+09:00', profile: skipped, stored: '[14,40]' });
+  const { run, get, setNow } = app;
+  const ui = diagnosisUI(app);
+  ui.start();
+  ui.timing('now');
+  ui.purpose('bannai');
+  get('filter-open').click();
+  const card = run('shopCards.find(c => c.shop.id === 14)');
+  for (const [time, text, open] of [
+    ['06:29:59.999', 'ご希望の時間は営業時間外です。', false],
+    ['06:30:00', 'まもなく開店（あと30分）', false],
+    ['06:47:00', 'まもなく開店（あと13分）', false],
+    ['06:59:59.999', 'まもなく開店（あと1分）', false],
+    ['07:00:00', '現在、営業時間内です。', true],
+  ]) {
+    setNow('2026-12-21T' + time + '+09:00');
+    run('refreshHours()');
+    check(ui.texts().includes(text) && ui.texts().includes(notice), time + ' live guidance and disclaimer');
+    equal(card.card.hidden, !open, time + ' listing filter unchanged');
+    equal(card.status.textContent, open ? '営業時間内' : '営業時間外', time + ' listing label');
+    equal(run('getRouletteCandidates().some(s => s.id === 14)'), open, time + ' filtered roulette');
+  }
+  equal(app.analyticsEvents.filter(([event]) => event === 'diagnosis_result').length, 1, 'refresh does not submit diagnosis again');
+
+  setNow('2026-12-21T06:47+09:00');
+  ui.start();
+  ui.timing('now');
+  ui.purpose('classic');
+  check(ui.texts().includes('まもなく開店（あと13分）') && !ui.texts().includes('あなたにおすすめのお店'),
+    'no open classic match gives opening guidance only');
+  check(run('lastDiagnosisShop.diagnosisOpeningSoon && !isOpenNow(lastDiagnosisShop)'), 'guidance is not an open match');
+  const previousId = run('lastDiagnosisShop.id');
+  ui.press('同じ条件で別のお店を探す');
+  check(run('lastDiagnosisShop.diagnosisOpeningSoon') && run('lastDiagnosisShop.id') !== previousId,
+    'next guidance avoids repeats');
+  ui.start();
+  ui.timing('now');
+  ui.purpose('local');
+  equal(run('lastDiagnosisShop.id'), 2, 'local guidance respects local evidence');
+  ui.start();
+  ui.timing('now');
+  ui.purpose('quick');
+  check(run('isOpenNow(lastDiagnosisShop)'), 'available open shops still have priority');
+
+  const message = (id, time, timing = 'now') => {
+    setNow(time + '+09:00');
+    return run(`diagnosisOpeningMessage(diagnosisShopStatus(shopData.find(s => s.id === ${id}), new Date(), true), new Date(), "${timing}")`);
+  };
+  equal(message(14, '2026-12-23T06:47'), 'ご希望の日は定休日です。', 'weekly closure');
+  equal(message(14, '2027-01-01T06:47'), '本日は年末年始休業です。', 'holiday closure');
+  equal(message(14, '2026-12-30T06:47'), 'まもなく開店（あと13分）', 'special opening overrides weekly closure');
+  equal(message(45, '2026-12-27T07:15'), 'ご希望の時間は営業時間外です。', 'no fallback to regular opening');
+  equal(message(45, '2026-12-27T07:45'), 'まもなく開店（あと15分）', 'special start wins');
+  equal(message(2, '2027-01-02T06:47'), 'まもなく開店（あと13分）', 'known start with unknown close');
+  equal(message(4, '2026-12-23T10:45'), 'まもなく開店（あと15分）', 'second service');
+  equal(message(14, '2026-12-21T06:47', 'later'), 'ご希望の時間は営業時間外です。', 'date lookup is not now');
+  for (const [id, time] of [[62, '2026-12-31T09:45'], [85, '2027-01-06T10:45'],
+    [6, '2026-12-21T10:45'], [1, '2026-12-21T10:45'], [14, '2030-12-02T06:47']]) {
+    check(!message(id, time).includes('まもなく'), id + ' unconfirmed information ' + time);
+  }
+  setNow('2026-12-27T07:45+09:00');
+  run('showDiagnosisAlternatives("related")');
+  check(ui.texts().includes('香福 — まもなく開店（あと15分）'), 'related shop opening');
+  const input = get('shop-search');
+  input.value = '香福';
+  input.fire('input');
+  check(ui.panel.hidden && !ui.panel.children.length, 'search closes alternatives');
+  input.value = '';
+  input.fire('input');
+  run('refreshHours()');
+  check(ui.panel.hidden && !ui.panel.children.length, 'empty search and hours refresh cannot revive a result');
+  equal(run('lastDiagnosisShop === null && lastDiagnosisComment === null && shownDiagnosisShops.size === 0'), true, 'old result cleared');
+  equal(app.storage.get(visitKey), '[14,40]', 'search preserves visit data');
+  equal(app.storage.get(profileKey), skipped, 'search preserves profile');
+  ui.start();
+  input.value = '喜一';
+  input.fire('input');
+  check(!ui.panel.hidden && ui.html().includes('data-visit-timing'), 'search leaves new questions intact');
+  ui.timing('now');
+  ui.purpose('auto');
+  check(!ui.panel.hidden && ui.texts().includes('あなたにおすすめのお店'), 'fresh result after search');
+  input.value = '坂内';
+  input.fire('input');
+  check(ui.panel.hidden && !ui.panel.children.length, 'search closes ordinary result');
+  run('showDiagnosisResult(null)');
+  input.fire('input');
+  check(ui.panel.hidden && !ui.panel.children.length, 'search closes no-match result');
+  get('start-roulette').click();
+  input.fire('input');
+  check(!ui.panel.hidden, 'search preserves unrelated roulette');
+}
+
 (async () => {
+  await verifyOpeningGuidance();
   const app = await boot({ now, stored: '[2,14,92]' });
   const ui = diagnosisUI(app);
   ui.start();
