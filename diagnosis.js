@@ -404,6 +404,7 @@ const diagnosisOpeningMessages = {
 };
 
 function diagnosisOpeningMessage(info, date, timing = visitTiming) {
+  if (info?.statusUnconfirmed || info?.closure?.startDate === null) return info.label;
   if (info?.closure) {
     const today = !date || Number.isNaN(date.getTime()) || closureDateKey(date) === closureDateKey(new Date());
     if (info.closure.type === "winter") {
@@ -684,8 +685,7 @@ function showDiagnosisResult(shop, { exhausted = false, comment = shop === lastD
   window.ramenDawnNote?.unmount();
   cancelRoulette();
   const closureDate = getDiagnosisClosureDate();
-  const closure = shop && getShopClosure(shop.id, closureDate);
-  if (closure && !shop.diagnosisClosure) shop = null;
+  if (shop && !shop.diagnosisClosure && !canSuggestShop(shop, closureDate)) shop = null;
   lastDiagnosisShop = shop;
   diagnosisResultUpdates = [];
   lastDiagnosisComment = comment && canShowDiagnosisComment(shop, getVisitDate()) ? comment : null;
@@ -710,7 +710,7 @@ function showDiagnosisResult(shop, { exhausted = false, comment = shop === lastD
   } else {
     const date = getVisitDate();
     appendDiagnosisShopDetails(shop, date, closureDate);
-    if (shop.diagnosisCompanion && !getShopClosure(shop.diagnosisCompanion.id, closureDate)) {
+    if (shop.diagnosisCompanion && canSuggestShop(shop.diagnosisCompanion, closureDate)) {
       appendDiagnosisShopDetails(shop.diagnosisCompanion, date, closureDate);
     }
     if (!needsGuidance && shop.diagnosisReason) {
@@ -788,8 +788,12 @@ diagnosisPanel.addEventListener("change", event => {
     : diagnosisOpeningMessage(info, closureDate, "later");
 });
 
+function canSuggestShop(shop, date) {
+  return !unconfirmedShopIds.has(shop.id) && !getShopClosure(shop.id, date);
+}
+
 function getRouletteCandidates(date = new Date(), onlyOpen = openFilter) {
-  return shopData.filter(shop => shop?.name && (onlyOpen ? isOpenNow(shop, date) : !getShopClosure(shop.id, date)));
+  return shopData.filter(shop => shop?.name && (onlyOpen ? isOpenNow(shop, date) : canSuggestShop(shop, date)));
 }
 
 function getDiagnosisCandidates(date = getDiagnosisClosureDate()) {

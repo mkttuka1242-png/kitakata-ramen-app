@@ -87,7 +87,9 @@ const events=x=>commands(x).filter(c=>c[0]==='event');
   x.run('showDiagnosisResult(lastDiagnosisShop);');
   check(count('diagnosis_result')===1,'result redisplay is not new completion');
   for(const id of [92,93,2]) {
-    x.run('Math.random=()=>'+((id-0.5)/95));
+    const candidates=x.run('getRouletteCandidates().map(s=>s.id)');
+    assert.ok(candidates.includes(id));
+    x.run('Math.random=()=>'+((candidates.indexOf(id)+0.5)/candidates.length));
     const before=count('roulette_result');
     x.get('start-roulette').click();
     for(let i=0;i<14;i++)x.takeNextTimer()();

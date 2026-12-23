@@ -94,9 +94,23 @@ function getShopSpecialOpening(shopId, day) {
   return shopSpecialOpenings[shopId]?.[day] ?? null;
 }
 
+// 営業状況が確認できるまでは通常営業データを保持したまま、案内の候補から外す。
+const unconfirmedShopIds = new Set([12, 54]); // 中華料理 春園、ニーハオ
+
 // 休業区分は temporary（臨時）、winter（冬期）、long-term（長期）、relocation（移転準備）。
 // 開始日と終了日を含む。終了日が null のときは再開確認まで継続する。
+// 開始日不明の継続中の休業は startDate を null とし、告知日を開始日に代用しない。
 const shopClosures = {
+  1: [
+    {
+      type: "temporary",
+      label: "臨時休業中・再開日未定",
+      startDate: null,
+      endDate: null,
+      announcedOn: "2026-12-17",
+      sourceName: "喜多方老麺会",
+    },
+  ],
   2: [
     {
       type: "temporary",
@@ -246,9 +260,14 @@ function closureDateKey(date) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+// 告知日より前は休業と判定せず、お知らせにも出さない。開始日が判明している予定は事前に表示する。
+function isClosureNoticeVisible({ announcedOn, endDate }, day) {
+  return (!announcedOn || announcedOn <= day) && (endDate === null || day <= endDate);
+}
+
 function shopClosureOn(shopId, day) {
-  return shopClosures[shopId]?.find(({ startDate, endDate }) =>
-    startDate <= day && (endDate === null || day <= endDate)
+  return shopClosures[shopId]?.find(period =>
+    isClosureNoticeVisible(period, day) && (period.startDate === null || period.startDate <= day)
   ) ?? null;
 }
 

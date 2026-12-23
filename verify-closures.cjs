@@ -47,6 +47,92 @@ function panelText(node) {
   return [node.textContent, ...node.children.map(panelText)].join('\n');
 }
 
+async function verifyCurrentShopStatus() {
+  const stored = '[1,12,54]';
+  for (const [id, name, label, state, time] of [
+    [1, '赤れんが', '臨時休業中・再開日未定', 'closed', '12:00'],
+    [12, '中華料理 春園', '営業状況未確認', 'unknown', '12:00'],
+    [54, 'ニーハオ', '営業状況未確認', 'unknown', '18:00'],
+  ]) {
+    const app = await boot({ stored, now: '2026-12-22T' + time + ':00+09:00', timers: true });
+    const { run, get } = app;
+    const card = run('const entry = shopCards[' + (id - 1) + ']; entry');
+    equal(card.shop.id, id, name + ' listing order');
+    equal(card.status.textContent, label, name + ' card');
+    equal(card.status.dataset.state, state, name + ' state');
+    equal(card.closure.parentElement.hidden, true, name + ' no inferred period');
+    equal(card.hours.parentElement.hidden && card.regularClosure.parentElement.hidden, true, name + ' no stale schedule');
+    const { pin, visible, status } = loadMap(app, name);
+    equal(status.textContent, label, name + ' popup');
+    equal(status.hidden, false, name + ' visible status');
+    equal(pin.opacity, 1, name + ' visited marker');
+    const search = get('shop-search');
+    search.value = name;
+    search.fire('input');
+    equal(!card.card.hidden && visible.has(pin), true, name + ' searchable on list and map');
+    for (const filtered of [false, true]) {
+      if (filtered) get('filter-open').click();
+      equal(run('getRouletteCandidates().some(s => s.id === entry.shop.id)'), false, name + ' roulette ' + filtered);
+    }
+    equal(card.card.hidden && !visible.has(pin), true, name + ' open filter excludes card and pin');
+    equal(run('isOpenNow(entry.shop)'), false, name + ' open now');
+    for (const timing of ['now', 'tomorrow-lunch', 'later']) {
+      run('visitTiming = "' + timing + '"');
+      equal(run('getDiagnosisCandidates().some(s => s.id === entry.shop.id)'), false, name + ' diagnosis ' + timing);
+    }
+    run('showDiagnosisResult(entry.shop)');
+    equal(run('lastDiagnosisShop'), null, name + ' cannot restore a stale recommendation');
+    equal(get('count').textContent, '訪問済み 3 / 95 店', name + ' visit count');
+    equal(app.storage.get(visitedKey), stored, name + ' visit records unchanged');
+    if (id === 1) {
+      const notice = panelText(card.scheduleNotice);
+      equal(run('getShopClosure(1).startDate'), null, 'no presumed start');
+      equal(run('getShopClosure(1).endDate'), null, 'no presumed reopening');
+      equal(notice.includes('2026年12月17日告知') && notice.includes('休業開始日不明'), true, 'announcement only');
+      equal(/から|null|undefined|NaN/.test(notice), false, 'no false or invalid dates');
+      const source = card.scheduleNotice.querySelector('.shop-notice-source');
+      equal(source.textContent, '情報源：喜多方老麺会', 'source name only');
+      equal(source.children.length, 0, 'no external source link');
+      equal(run('getShopClosure(1).sourceUrl'), undefined, 'no external source URL in data');
+      equal(run('getShopClosure(1).announcedOn'), '2026-12-17', 'announcement date kept separate');
+      get('filter-open').click();
+      for (const [instant, announced] of [
+        ['2026-12-16T03:00:00Z', false],
+        ['2026-12-16T14:59:59.999Z', false],
+        ['2026-12-16T15:00:00Z', true],
+        ['2026-12-17T03:00:00Z', true],
+      ]) {
+        app.setNow(instant);
+        run('refreshHours()');
+        equal(run('Boolean(getShopClosure(1))'), announced, instant + ' closure at JST boundary');
+        equal(card.status.textContent === label, announced, instant + ' list status');
+        equal(!card.scheduleNotice.parentElement.hidden, announced, instant + ' notice visibility');
+        equal(panelText(card.scheduleNotice).includes('喜多方老麺会'), announced, instant + ' source visibility');
+        equal(status.textContent, announced ? label : '', instant + ' map status');
+        equal(run('getRouletteCandidates().some(s => s.id === 1)'), !announced, instant + ' roulette');
+        equal(run('getDiagnosisCandidates().some(s => s.id === 1)'), !announced, instant + ' diagnosis');
+        equal(run('getShopClosure(1)?.startDate ?? null'), null, instant + ' no inferred start');
+        if (instant.endsWith('03:00:00Z')) {
+          equal(run('isOpenNow(entry.shop)'), !announced, instant + ' regular noon hours before announcement');
+        }
+      }
+      equal(run('getShopClosure(1, new Date(NaN))'), null, 'invalid date ignored');
+      equal(run('getShopClosure(1, new Date("2027-06-01T12:00:00+09:00")).label'), label, 'open-ended closure');
+      equal(run('shopClosures[3]'), undefined, 'no expired Namae closure');
+      run('shopClosures[1].push({startDate:"2027-02-01", endDate:"2027-02-02", label:"臨時休業"}); refreshHours()');
+      equal(card.scheduleNotice.children[0].children.length, 2, 'undated and dated notices sort together');
+      equal(panelText(card.scheduleNotice.children[0].children[0]).includes('休業開始日不明'), true, 'undated notice first');
+    } else {
+      equal(run('getShopClosure(entry.shop.id)'), null, name + ' not a closure');
+      equal(run('scheduleForDate(entry.shop, new Date()).status'), 'unknown', name + ' no assumed schedule');
+      if (id === 54) {
+        equal(card.shop.hours, '17:00-23:00', 'ordinary Nihao hours preserved');
+        equal(card.shop.closedDays.join(','), '1', 'ordinary Nihao holiday preserved');
+      }
+    }
+  }
+}
+
 async function verifySearchFilters() {
   const app = await boot({ now: '2026-12-21T06:47:00+09:00', stored: '[14]', timers: true });
   const { get, run } = app;
@@ -93,6 +179,7 @@ async function verifySearchFilters() {
 }
 
 (async () => {
+  await verifyCurrentShopStatus();
   await verifySearchFilters();
   const app = await boot({ stored: saved, now: '2026-11-29T12:00:00+09:00', timers: true });
   const { run } = app;
@@ -159,7 +246,7 @@ async function verifySearchFilters() {
   equal(run(recommendationHasEn), true, 'undated diagnosis before closure');
   app.setNow('2026-12-01T12:00:00+09:00');
   equal(run(recommendationHasEn), false, 'undated diagnosis during closure');
-  equal(run('Array.from({ length: 92 }, (_, i) => { Math.random = () => (i + 0.5) / 92; return pickRecommendedRamenShop().id; }).includes(77)'),
+  equal(run('getDiagnosisCandidates().map((_, i, shops) => { Math.random = () => (i + 0.5) / shops.length; return pickRecommendedRamenShop().id; }).includes(77)'),
     false, 'all undated recommendation slots exclude ID 77');
 
   run('diagnosisNearbyNames.push(en.name); diagnosisRelatedNames.push(en.name);');

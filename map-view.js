@@ -76,7 +76,7 @@
       if (!entry) return;
       const { marker, shop, scheduleStatus } = entry;
       const info = shopHoursStatus(shop, now);
-      const showStatus = Boolean(info.closure || info.specialOpening?.hoursUnconfirmed || info.status === 'last-order-ended');
+      const showStatus = Boolean(info.closure || info.statusUnconfirmed || info.specialOpening?.hoursUnconfirmed || info.status === 'last-order-ended');
       scheduleStatus.textContent = showStatus ? info.label : '';
       scheduleStatus.hidden = !showStatus;
       const visited = card.classList.contains('visited');

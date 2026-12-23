@@ -657,7 +657,7 @@ async function verifyLastOrderPeriods() {
   const bannaiClosureRow = 'bannaiCard.scheduleNotice.children[0].children[2].querySelector(".shop-notice-source")';
   equal(run(bannaiClosureRow + '.textContent'), '特別営業・休業情報の確認日：2026年12月4日', 'Bannai closure keeps earlier checked date');
   equal(run(bannaiClosureRow + '.children[0].href'), bannaiSource, 'Bannai closure keeps official source link');
-  equal(run('shopCards.find(item=>item.shop.id===1).scheduleNotice'), null, 'unaffected card has no notice');
+  equal(run('shopCards.find(item=>item.shop.id===3).scheduleNotice'), null, 'unaffected card has no notice');
   run('bannaiCard.laterNotices.open=true; const foldout=bannaiCard.laterNotices; refreshHours();');
   equal(run('foldout===bannaiCard.laterNotices && foldout.open'), true, 'routine refresh preserves open details');
 
