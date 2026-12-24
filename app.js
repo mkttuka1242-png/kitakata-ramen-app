@@ -69,7 +69,10 @@ let holidayState = "loading";
 const holidayNotice = document.createElement("p");
 holidayNotice.id = "holiday-status";
 holidayNotice.setAttribute("role", "status");
-document.querySelector(".hours-notice").append(holidayNotice);
+const hoursNotice = document.querySelector(".hours-notice");
+hoursNotice.append(holidayNotice);
+// 初期表示のみ訪問記録を参照し、以後は利用者の開閉操作を優先する。
+hoursNotice.open = !shopData.some(shop => visited.includes(shop.id));
 function japanScheduleClock(date) {
   // 実時刻は変えず、営業時間の比較用に日本時間を UTC の年月日・時刻へ写す。
   return new Date(date.getTime() + 9 * 60 * 60 * 1000);
