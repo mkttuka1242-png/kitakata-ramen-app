@@ -26,6 +26,13 @@
 
 `app.js`、`index.html`、`map-view.js` のSHA-256は、現行版または再評価済み候補の一組と完全一致する必要があります。現行版に `index.html` のハッシュも記録し、現行版と候補版のファイルを混在させた状態を拒否します。両方の再評価期限は日本時間の2027年1月8日（当日を含む）です。
 
+#### 2026年12月24日　営業時間・定休日の説明欄の折りたたみ
+
+- [PR #33 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/974edf440638740b5e8736ff3dce16e7b66ec6d1) と公開候補 `3f1db1ab1159c0062530da73e950568826d173c0` の Git オブジェクトから、3ファイルの SHA-256 を LF 正規化後に計算した。現行 main は前回の候補 `2b7fc61` と一致したため、この組を `sourceSha256` に移し、旧版 `8e07378` の組を承認対象から外した。今回の候補のコミット SHA と再評価済みの組を `reviewedCandidate` に登録した。
+- [GitHub Advisory Database](https://github.com/advisories/GHSA-h5cx-hfj5-x8v3) と [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-69993) の更新日時は登録値と一致した。Leaflet 1.9.4 は引き続き CVE-2025-69993 の対象で、[npm の安定版](https://registry.npmjs.org/leaflet/latest) も 1.9.4。両版の再評価期限は日本時間の2027年1月8日（当日を含む）のまま。
+- `app.js` は訪問済みの店舗があるかどうかで説明欄の `open` を初期化する。訪問記録を HTML に変換したり外部に送信したりする処理は追加していない。`index.html` の変更は説明欄の構造とサイト内 CSS・JS のキャッシュ更新用の値に限られ、地図ライブラリの読込先とバージョンは同じ。
+- 両版で `map-view.js` は同一。唯一の `bindPopup` に DOM 要素を渡し、店名・所在地・営業状態には `textContent` を使う。座標の有限値検査、Google マップの固定 HTTPS 宛先、検索値のエンコード、別タブの保護を維持した。地図が同じでも、現行版と候補版の `app.js` と `index.html` を混在させた組は拒否する。
+
 #### 2026年12月23日　赤れんが・春園・ニーハオの営業状況表示
 
 - [PR #31 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/8e07378fe3c81254038e97f8301c432a0f229086) の3ファイルは前回の候補 `af61d42` と一致した。この組を `sourceSha256` に移し、旧版 `6961bb2` の組を承認対象から外した。
