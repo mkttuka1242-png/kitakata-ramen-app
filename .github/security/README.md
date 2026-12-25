@@ -26,6 +26,12 @@
 
 `app.js`、`index.html`、`map-view.js` のSHA-256は、現行版または再評価済み候補の一組と完全一致する必要があります。現行版に `index.html` のハッシュも記録し、現行版と候補版のファイルを混在させた状態を拒否します。両方の再評価期限は日本時間の2027年1月8日（当日を含む）です。
 
+#### 2026年12月26日　営業時間・定休日の説明欄の折りたたみ（PR #36 反映後）
+
+- [PR #36 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/4a35896b6ad40549947be950e40bbfbe1ad32b5f) と公開候補 `960621ffed1285666bcad7d97bc4254f6b0cc4dc` の Git オブジェクトから3ファイルの SHA-256 を LF 正規化後に再計算した。現行版は年末年始候補 `310df2f` の登録値と一致したため、この組を `sourceSha256` に移し、候補のコミット SHA と審査済みの組を `reviewedCandidate` に登録した。PR #36 反映前の組は承認対象から外した。
+- 両版で `map-view.js` は同一。唯一の `bindPopup` に DOM 要素を渡し、店名・所在地・営業状態には `textContent` を使う。候補の `app.js` は訪問記録に該当する店の有無を説明欄の `open` に設定する。`index.html` の変更は説明欄の構造とサイト内 CSS・JS の読込版に限る。外部通信許可先は変更していない。
+- [GitHub Advisory Database](https://github.com/advisories/GHSA-h5cx-hfj5-x8v3) と [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-69993) の更新日時は登録値と一致した。Leaflet 1.9.4 の CVE-2025-69993 を引き続き監視し、両版の再評価期限は日本時間の2027年1月8日（当日を含む）に据え置く。
+
 #### 2026年12月26日　年末年始営業情報
 
 - [PR #34 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/c8e5ec851e99c76d5b0c1aebcb0716588dbbdff1) と公開候補 `310df2f08a8ff693d0835c09931a546618d66db9` の Git オブジェクトから、3ファイルの SHA-256 を LF 正規化後に再計算した。現行版の `sourceSha256` は維持し、年末年始の候補を `reviewedCandidate` に登録した。
