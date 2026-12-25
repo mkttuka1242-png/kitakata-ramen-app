@@ -134,6 +134,7 @@
       color: #245334;
     }
 
+    .shop-card .open-status[data-state="last-entry-ended"],
     .shop-card .open-status[data-state="last-order-ended"] {
       background: #fff0c7;
       color: #704000;

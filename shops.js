@@ -1,15 +1,21 @@
+const noWeeklyClosureNote = "なし（年末年始・臨時休業を除く）";
+const korakuenKitakataWeekday = [{ range: "10:00-24:00", lastOrder: "23:45" }];
+const korakuenKitakataWeekend = [{ range: "09:00-24:00", lastOrder: "23:45" }];
+const korakuenShiokawaWeekday = [{ range: "10:00-23:00", lastOrder: "22:45" }];
+const korakuenShiokawaWeekend = [{ range: "09:00-23:00", lastOrder: "22:45" }];
+
 const kofukuHoursSource = {
   checkedOn: "2026-12-10",
   sourceName: "店頭・店内メニュー（現地確認）",
 };
 const kofukuHoursNote = "スープがなくなり次第終了";
 
-// hours は従来の文字列、または営業時間帯ごとの { range, lastOrder? } の配列。
+// hours は従来の文字列、または営業時間帯ごとの { range, lastEntry?, lastOrder? } の配列。
 // 曜日別・期間別・特別営業も同じ形式で、確認できた時間帯だけに lastOrder を付ける。
     const shopData = [
       { id: 1, name: "赤れんが", area: "喜多方（岩月町）", color: "red", hours: "11:00-15:00", springToAutumnWeekendHours: "08:00-15:00" },
       { id: 2, name: "ラーメン一平", area: "喜多方（松山町）", color: "red", hours: "07:00-16:00", closedDays: [3] },
-      { id: 3, name: "生江食堂", area: "喜多方（市街地）", color: "red", hours: "11:00-14:00", closedDays: [4] },
+      { id: 3, name: "生江食堂", area: "喜多方（市街地）", color: "red", hours: "11:00-14:00", closedDays: [4], hoursNote: "スープなくなり次第終了" },
      { id: 4, name: "かど屋食堂", area: "喜多方（市街地）", color: "red", hoursByDay: { 2: "11:00-14:00", 3: "07:00-08:30,11:00-14:00", 4: "07:00-08:30,11:00-14:00", 5: "07:00-08:30,11:00-14:00", 6: "07:00-08:30,11:00-14:00", 0: "07:00-08:30,11:00-14:00" }, closedDays: [1] },
      { id: 5, name: "ラーメンこうへい", area: "喜多方（市街地）", color: "red", hours: "11:00-15:00", closedDays: [4] },
       { id: 6, name: "老麺まるや", area: "喜多方（市街地）", color: "red" },
@@ -25,7 +31,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 16, name: "たんぽぽ亭", area: "喜多方（市街地）", color: "red", hours: "11:00-20:00", closedDays: [2], closedAfterHoliday: true },
       { id: 17, name: "大安食堂", area: "喜多方（市街地）", color: "red" },
       { id: 18, name: "ラーメンSHOPくるくる軒", area: "喜多方（市街地）", color: "red", hours: "11:00-14:30,17:00-20:00", closedDays: [1], closedAfterHoliday: true },
-      { id: 19, name: "来夢", area: "喜多方（市街地）", color: "red", hours: [{ range: "11:00-21:00", lastOrder: "20:45" }], closedDays: [] },
+      { id: 19, name: "来夢", area: "喜多方（市街地）", color: "red", hours: [{ range: "11:00-21:00", lastOrder: "20:45" }], closedDays: [], closedDaysNote: noWeeklyClosureNote },
       { id: 20, name: "いそべ食堂", area: "喜多方（熊倉町）", color: "red", hours: "11:00-14:00" },
       { id: 21, name: "本家大みなと味平", area: "喜多方（関柴町）", color: "red", hours: "07:00-15:00", closedDays: [2], closedAfterHoliday: true },
       { id: 22, name: "櫻井食堂", area: "喜多方（市街地）", color: "red", hours: "08:00-19:00", closedDays: [4] },
@@ -38,7 +44,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 29, name: "農家レストラン 塩川屋", area: "喜多方（市街地）", color: "red", hoursByDay: { 2: "11:00-14:00", 3: "11:00-14:00", 4: "11:00-14:00", 5: "11:00-14:00", 6: "10:00-14:00", 0: "08:00-14:00" }, closedDays: [1], closedAfterHoliday: true },
       { id: 30, name: "麺や玄", area: "喜多方（市街地）", color: "red", hours: "07:00-14:00", closedDays: [2], closedAfterHoliday: true },
       { id: 31, name: "中華そば 橙", area: "喜多方（市街地）", color: "red", hoursWeekday: "11:00-14:00", hoursWeekend: "08:00-09:30,11:00-14:00", closedDays: [3] },
-      { id: 32, name: "会津田舎家", area: "喜多方（市街地）", color: "blue", hours: "11:00-14:00,17:00-22:00" },
+      { id: 32, name: "会津田舎家", area: "喜多方（市街地）", color: "blue", hours: "11:00-14:00,17:00-22:00", closedDays: [], closedDaysNote: noWeeklyClosureNote },
       { id: 33, name: "葵飯店", area: "喜多方（市街地）", color: "blue", hours: "09:00-15:00", closedDays: [3] },
       { id: 34, name: "蔵座敷 あづまさ", area: "喜多方（市街地）", color: "blue", hours: "11:00-17:00", winterHours: "11:00-16:00" },
       { id: 35, name: "食堂いとう", area: "喜多方（市街地）", color: "blue", hours: "10:30-15:00" },
@@ -48,7 +54,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 39, name: "中華 栄豊", area: "喜多方（市街地）", color: "blue", hours: "11:00-14:00,17:00-20:00" },
       { id: 40, name: "ラーメン 喜一", area: "喜多方（関柴町）", color: "blue", hours: "09:00-14:00", closedDays: [0, 6] },
       { id: 41, name: "きくすい", area: "喜多方（市街地）", color: "blue", hours: "10:00-15:00", springToAutumnWeekendHours: "07:00-15:00", closedDays: [3], closedAfterHoliday: true },
-      { id: 42, name: "喜多屋", area: "喜多方（市街地）", color: "blue", closedDays: [3], lastWeekdayClosed: 0 },
+      { id: 42, name: "喜多屋", area: "喜多方（市街地）", color: "blue", closedDays: [3], lastWeekdayClosed: 0, hours: "11:00-14:30", hoursNote: "スープなくなり次第終了" },
       { id: 43, name: "喜多方ラーメン専門店 喜鈴 喜多方店", area: "喜多方（市街地）", color: "blue", hoursWeekday: "10:00-16:00", hoursWeekend: "07:00-16:00", closedDays: [3],
         hoursPeriods: [
           { startDate: "2026-12-01", endDate: "2026-12-31", hours: "10:00-16:00" },
@@ -60,23 +66,28 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 46, name: "喜多方ラーメン 心美", area: "喜多方（市街地）", color: "blue", hours: "11:30-13:30,17:00-19:30" },
       { id: 47, name: "台湾料理 広源", area: "喜多方（市街地）", color: "blue", hours: "11:00-14:30,17:00-23:00", closedDays: [2] },
       { id: 48, name: "石亭みよし", area: "喜多方（市街地）", color: "blue" },
-      { id: 49, name: "せせらぎ食堂", area: "喜多方（市街地）", color: "blue" },
+      { id: 49, name: "せせらぎ食堂", area: "喜多方（市街地）", color: "blue", hoursWeekday: "10:30-14:00", hoursWeekend: "10:30-15:00", closedDays: [1], hoursNote: "祝祭日は定休日変更の場合あり" },
       { id: 50, name: "ちよもと", area: "喜多方（市街地）", color: "blue" },
       { id: 51, name: "道頓堀", area: "喜多方（市街地）", color: "blue" },
       { id: 52, name: "とりそばにこみ和", area: "喜多方（市街地）", color: "blue", hours: "11:00-13:45,16:30-20:30", closedDays: [0] },
-      { id: 53, name: "とんかつ栄", area: "喜多方（市街地）", color: "blue" },
+      { id: 53, name: "とんかつ栄", area: "喜多方（市街地）", color: "blue", closedDays: [3],
+        hoursByDay: {
+          0: "11:00-14:30,17:00-19:30", 1: "11:00-14:30,17:00-19:30", 2: "11:00-14:30",
+          4: "11:00-14:30,17:00-19:30", 5: "11:00-14:30,17:00-20:30", 6: "11:00-14:30,17:00-20:30",
+        },
+        hoursNote: "火曜の夜は予約制。夜は貸切の場合あり" },
       { id: 54, name: "ニーハオ", area: "喜多方（市街地）", color: "blue", hours: "17:00-23:00", closedDays: [1] },
       { id: 55, name: "長谷川商店", area: "喜多方（市街地）", color: "blue", address: "福島県喜多方市字町田8257-5" },
       { id: 56, name: "ラーメン酒場 ばってん", area: "喜多方（市街地）", color: "blue", hoursByDay: { 2: "11:00-14:00,18:00-01:00", 3: "11:00-14:00,18:00-01:00", 4: "11:00-14:00,18:00-01:00", 5: "11:00-14:00,18:00-01:00", 6: "11:00-14:00,18:00-01:00", 0: "11:00-14:00" }, closedDays: [1] },
       { id: 57, name: "RAMEN SHOKUDO! ばぶるす", area: "喜多方（市街地）", color: "blue", hoursWeekday: "11:30-14:00", hoursWeekend: "11:00-14:00", closedDays: [1] },
       { id: 58, name: "ひさじや食堂", area: "喜多方（市街地）", color: "blue" },
       { id: 59, name: "ひとつぶの麦", area: "喜多方（松山町）", color: "blue", hoursWeekday: "10:00-14:00", hoursWeekend: "07:00-14:00", closedDays: [1] },
-      { id: 60, name: "お食事とお酒 舟場α", area: "喜多方（市街地）", color: "blue" },
+      { id: 60, name: "お食事とお酒 舟場α", area: "喜多方（市街地）", color: "blue", closedDays: [0] },
       { id: 61, name: "満喜", area: "喜多方（市街地）", color: "blue", hoursWeekday: "07:00-15:00", hoursWeekend: "09:00-15:00", closedDays: [1] },
-      { id: 62, name: "Là Là Gottsuo", area: "喜多方（市街地）", color: "blue", hours: "10:00-15:00", closedDays: [1] },
+      { id: 62, name: "Là Là Gottsuo", area: "喜多方（市街地）", color: "blue", hours: [{ range: "10:00-15:00", lastOrder: "14:30" }], closedDays: [1] },
       { id: 63, name: "純手揉み中華 れん", area: "喜多方（市街地）", color: "blue", hours: "07:00-14:00", closedDays: [4] },
       { id: 64, name: "はせ川", area: "喜多方（松山町）", color: "blue", hoursWeekday: "11:00-15:00", hoursWeekend: "10:30-15:00", closedDays: [4], firstWeekdayClosed: 3 },
-      { id: 65, name: "道の駅喜多の郷 ふるさと亭", area: "喜多方（松山町）", color: "blue", hours: "11:00-17:30" },
+      { id: 65, name: "道の駅喜多の郷 ふるさと亭", area: "喜多方（松山町）", color: "blue", hours: "11:00-17:30", closedDaysNote: "年末年始（都合により変更となる場合があります）" },
       { id: 66, name: "ほおずき", area: "喜多方（松山町）", color: "blue" },
       { id: 67, name: "食堂 ぽんぽこ", area: "喜多方（松山町）", color: "blue", hours: "11:00-14:00,17:30-20:00", closedDays: [2] },
       { id: 68, name: "そば処 うちうみ", area: "喜多方（岩月町）", color: "blue", hours: "11:00-14:30", closedDays: [3] },
@@ -96,15 +107,25 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 82, name: "みさお食堂", area: "塩川町", color: "blue", hours: "11:00-14:00,17:00-22:00", closedDays: [1] },
       { id: 83, name: "若竹", area: "塩川町", color: "blue", hours: "11:00-15:00", closedDays: [2] },
       { id: 84, name: "御食事処 丸市", area: "塩川町", color: "blue", hours: "11:00-14:00" },
-      { id: 85, name: "彩麺 春日遅遅", area: "塩川町", color: "blue", hoursByDay: { 3: "11:00-14:00,17:30-19:30", 4: "11:00-14:00,17:30-19:30", 5: "11:00-14:00,17:30-19:30", 6: "11:00-14:00", 0: "11:00-14:00" }, closedDays: [1, 2] },
+      { id: 85, name: "彩麺 春日遅遅", area: "塩川町", color: "blue", hoursByDay: { 3: "11:00-14:00,17:30-19:30", 4: "11:00-14:00,17:30-19:30", 5: "11:00-14:00,17:30-19:30", 6: "11:00-14:00", 0: "11:00-14:00" }, closedDays: [1, 2],
+        revisedSchedule: {
+          startDate: "2027-01-01", closedDays: [2, 3],
+          // 1月の告知では夜は金土日。時刻が登録済みの金曜だけを夜の判定に含める。
+          hoursByDay: { 1: "11:00-14:00", 4: "11:00-14:00", 5: "11:00-14:00,17:30-19:30", 6: "11:00-14:00", 0: "11:00-14:00" },
+          hoursNote: "土日の夜の営業時間は要確認",
+        },
+      },
       { id: 86, name: "じんべい", area: "山都町", color: "blue", hours: "11:00-15:00,17:00-18:30", closedDays: [4] },
       { id: 87, name: "ほがらか食堂", area: "山都町", color: "blue", hours: "10:00-15:00", closedDays: [3] },
       { id: 88, name: "山都そば処 萬長", area: "山都町", color: "blue", hours: "11:00-14:00", closedDays: [2] },
       { id: 89, name: "食堂たんぽぽ", area: "山都町", color: "blue", hours: "11:00-15:00", closedDays: [1] },
       { id: 90, name: "吉田屋", area: "高郷町", color: "blue", hours: "11:00-14:00,17:00-21:00" },
       { id: 91, name: "味処こまち", area: "高郷町", color: "blue", hours: "11:00-13:30,17:00-21:00", closedDays: [1, 3] },
-      { id: 92, name: "幸楽苑 喜多方店", area: "喜多方（市街地）", color: "blue", hoursWeekday: "10:00-24:00", hoursWeekend: "09:00-24:00" },
-      { id: 93, name: "幸楽苑 イオンタウン店", area: "喜多方（塩川町）", color: "blue", hoursWeekday: "10:00-23:00", hoursWeekend: "09:00-23:00" },      
-      { id: 94, name: "はま寿司 喜多方店", area: "喜多方（豊川町）", color: "blue", hoursWeekday: "11:00-22:30", hoursWeekend: "10:00-22:30" },
+      { id: 92, name: "幸楽苑 喜多方店", area: "喜多方（市街地）", color: "blue",
+        hoursWeekday: korakuenKitakataWeekday, hoursWeekend: korakuenKitakataWeekend },
+      { id: 93, name: "幸楽苑 イオンタウン店", area: "喜多方（塩川町）", color: "blue",
+        hoursWeekday: korakuenShiokawaWeekday, hoursWeekend: korakuenShiokawaWeekend },
+      { id: 94, name: "はま寿司 喜多方店", area: "喜多方（豊川町）", color: "blue", closedDays: [],
+        hours: [{ range: "10:00-24:00", lastEntry: "23:30", lastOrder: "23:45" }] },
       { id: 95, name: "カラオケレストラン グー喜多方店", area: "喜多方（市街地）", color: "blue", hoursByDay: { 0: "10:00-03:00", 1: "10:00-03:00", 2: "10:00-03:00", 3: "10:00-03:00", 4: "10:00-03:00", 5: "10:00-05:00", 6: "10:00-05:00" } },
     ];

@@ -118,7 +118,7 @@ async function verifyCurrentShopStatus() {
       }
       equal(run('getShopClosure(1, new Date(NaN))'), null, 'invalid date ignored');
       equal(run('getShopClosure(1, new Date("2027-06-01T12:00:00+09:00")).label'), label, 'open-ended closure');
-      equal(run('shopClosures[3]'), undefined, 'no expired Namae closure');
+      equal(run('shopClosures[3].every(p => p.startDate >= "2026-12-30")'), true, 'no expired Namae closure');
       run('shopClosures[1].push({startDate:"2027-02-01", endDate:"2027-02-02", label:"臨時休業"}); refreshHours()');
       equal(card.scheduleNotice.children[0].children.length, 2, 'undated and dated notices sort together');
       equal(panelText(card.scheduleNotice.children[0].children[0]).includes('休業開始日不明'), true, 'undated notice first');
@@ -300,7 +300,7 @@ async function verifySearchFilters() {
   equal(app.storage.get(visitedKey), saved, 'storage value is unchanged');
   const relocation = await boot({ stored: '[55,92]', now: '2026-11-28T14:59:59.999Z', timers: true });
   const relocatedName = '長谷川商店';
-  const relocationLabel = '移転準備中、営業再開日未定';
+  const relocationLabel = '移転準備中・12月27日移転オープン予定';
   const address = '福島県喜多方市字町田8257-5';
   const mapQuery = '37.6455887,139.8684592';
   const relocatedCard = relocation.shopCard(54);
@@ -324,7 +324,7 @@ async function verifySearchFilters() {
   equal(relocatedMap.pin.opacity, 1, 'prior visit carries over to new pin');
   equal(relocation.storage.get(visitedKey), '[55,92]', 'previous visits need no migration');
 
-  for (const instant of ['2026-11-28T15:00:00.000Z', '2027-05-15T03:00:00.000Z']) {
+  for (const instant of ['2026-11-28T15:00:00.000Z', '2026-12-26T14:59:59.999Z']) {
     relocation.setNow(instant);
     relocation.run('refreshHours()');
     equal(relocatedCard.querySelector('.open-status').textContent, relocationLabel, 'relocation notice on card');
@@ -334,7 +334,7 @@ async function verifySearchFilters() {
     equal(relocation.run('getRouletteCandidates().some(shop => shop.id === 55)'), false, 'excluded from roulette');
     for (const timing of ['now', 'tomorrow-lunch', 'later']) {
       relocation.run(`visitTiming = "${timing}"`);
-      equal(relocation.run('getDiagnosisCandidates().some(shop => shop.id === 55)'), false, `excluded from ${timing} diagnosis`);
+      equal(relocation.run('getDiagnosisCandidates().some(shop => shop.id === 55)'), timing === 'tomorrow-lunch' && instant.startsWith('2026-12-26'), `relocation date for ${timing} diagnosis`);
     }
     relocation.get('filter-open').click();
     equal(relocatedCard.hidden, true, 'open filter hides the relocating shop');
@@ -343,5 +343,11 @@ async function verifySearchFilters() {
     equal(relocatedCard.hidden, false, 'all shops filter restores the relocated shop');
     equal(relocatedMap.visible.has(relocatedMap.pin), true, 'all shops filter restores the relocated pin');
   }
+  relocation.setNow('2026-12-26T15:00:00Z');
+  relocation.run('refreshHours()');
+  equal(relocation.run('getShopClosure(55)'), null, 'relocation preparation ends at midnight JST');
+  equal(relocatedCard.querySelector('.open-status').textContent, '移転オープン予定', 'announced date');
+  equal(relocation.run('isOpenNow(shopData[54])'), false, 'no assumed reopening time');
+  equal(relocation.storage.get(visitedKey), '[55,92]', 'visit retained after relocation');
   console.log('PASS ' + checks + ' closure and relocation checks (Node VM + DOM/Leaflet stubs)');
 })().catch(error => { console.error(error); process.exitCode = 1; });
