@@ -205,22 +205,22 @@ async function assertAdvisoryBlocked(context, getJson = advisoryFixture()) {
 
 test('the approved candidate commit and all three source hashes match the December 26 review', () => {
   assert.deepEqual(reviewedCandidate, {
-    commit: '310df2f08a8ff693d0835c09931a546618d66db9',
+    commit: '960621ffed1285666bcad7d97bc4254f6b0cc4dc',
     sourceSha256: {
       'map-view.js': '2a5095626e617c94b1f32e842c6b7cef74be0484cf1f5e143bd708c8ad7a5aaf',
-      'app.js': 'c4db73b3cf30f22d71b29ce80edd13f1c2b380ab6416976073863615e49c6547',
-      'index.html': '0118a8e9999def0da8a9f9408b108d5ae9d2b7d96584684dd72cc725d152624b',
+      'app.js': 'f5157152d9e401fff35d44fe49c6cde4d3cc7d08dbd253b92ca944e10fb96c40',
+      'index.html': '534eaf47b9f12541740ee36f135a27d74033ba60df93b83cb95f5464476a9816',
     },
   });
 });
 
-test('the PR #34 main hashes are pinned and retired or unreviewed sources are rejected', async () => {
+test('the PR #36 main hashes are pinned and retired or unreviewed sources are rejected', async () => {
   assert.equal(tracked.assessment.assessedOn, '2026-12-26');
   assert.equal(tracked.assessment.reviewBy, '2027-01-08');
   assert.deepEqual(tracked.assessment.sourceSha256, {
-    'map-view.js': '90943fa2f174b447d514d40cea0b00a6433ed1684a11188eee78c28543c20cf5',
-    'app.js': '393ea2c7fd8a08f2ff73f6f0fcd71854f3265ef67acd789cba57a1cd66e80c6a',
-    'index.html': 'bb4d0fc8515877903f29345f3b82c68bfcb19c9ff52749bc5e880a38e00a45a5',
+    'map-view.js': '2a5095626e617c94b1f32e842c6b7cef74be0484cf1f5e143bd708c8ad7a5aaf',
+    'app.js': 'c4db73b3cf30f22d71b29ce80edd13f1c2b380ab6416976073863615e49c6547',
+    'index.html': '0118a8e9999def0da8a9f9408b108d5ae9d2b7d96584684dd72cc725d152624b',
   });
   await assertAdvisoryBlocked({ ...reviewedContext(), sourceHashes: new Map(Object.entries(retiredHashes)) });
   await assertAdvisoryBlocked({ ...reviewedContext(), today: '2026-12-21' });
@@ -229,6 +229,15 @@ test('the PR #34 main hashes are pinned and retired or unreviewed sources are re
     context.sourceHashes.set(file, checks.sourceDigest('unreviewed change to ' + file));
     await assertAdvisoryBlocked(context);
   }
+});
+
+test('the retired main from before PR #36 is blocked', async () => {
+  const sourceHashes = new Map(Object.entries({
+    'map-view.js': '90943fa2f174b447d514d40cea0b00a6433ed1684a11188eee78c28543c20cf5',
+    'app.js': '393ea2c7fd8a08f2ff73f6f0fcd71854f3265ef67acd789cba57a1cd66e80c6a',
+    'index.html': 'bb4d0fc8515877903f29345f3b82c68bfcb19c9ff52749bc5e880a38e00a45a5',
+  }));
+  await assertAdvisoryBlocked({ ...reviewedContext(), sourceHashes });
 });
 
 test('the superseded hours notice candidate is blocked', async () => {
