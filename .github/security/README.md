@@ -26,6 +26,21 @@
 
 `app.js`、`index.html`、`map-view.js` のSHA-256は、現行版または再評価済み候補の一組と完全一致する必要があります。現行版に `index.html` のハッシュも記録し、現行版と候補版のファイルを混在させた状態を拒否します。両方の再評価期限は日本時間の2027年1月8日（当日を含む）です。
 
+#### 2026年12月26日　年末年始営業情報
+
+- [PR #34 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/c8e5ec851e99c76d5b0c1aebcb0716588dbbdff1) と公開候補 `310df2f08a8ff693d0835c09931a546618d66db9` の Git オブジェクトから、3ファイルの SHA-256 を LF 正規化後に再計算した。現行版の `sourceSha256` は維持し、年末年始の候補を `reviewedCandidate` に登録した。
+- [GitHub Advisory Database](https://github.com/advisories/GHSA-h5cx-hfj5-x8v3) と [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-69993) の更新日時は登録値と一致した。Leaflet 1.9.4 の CVE-2025-69993 は引き続き監視し、再評価期限は両版とも日本時間の2027年1月8日までとする。
+- 両版とも `map-view.js` の唯一の `bindPopup` に DOM 要素を渡す。最終入店とラストオーダーの終了を含む営業状態、店名、所在地は `textContent` で表示する。座標の有限値検査、Google マップの固定 HTTPS 宛先、検索値のエンコード、別タブの保護を維持した。`index.html` では最終入店とラストオーダーの判定基準の説明とローカル資産のキャッシュ更新用の値を更新し、地図ライブラリの読込先とバージョンは同じ。
+- 追加した URL は `app.js` の `https://x.com` と `shop-closures.js` の `https://www.instagram.com` の既存許可内。幸楽苑とはま寿司の公式サイトは出典名として表示する。外部サイトの許可設定は変更していない。
+
+年末年始の公開を優先し、12月24日に登録した折りたたみ候補 `3f1db1ab1159c0062530da73e950568826d173c0` は登録対象から外した。以下は当時の審査記録であり、折りたたみ機能の公開前に改めて審査する。
+
+| 旧候補のファイル | SHA-256（LF 正規化） |
+|---|---|
+| `map-view.js` | `90943fa2f174b447d514d40cea0b00a6433ed1684a11188eee78c28543c20cf5` |
+| `app.js` | `fdeb59f330ea66ccdb6711ed63a9f9f589e021eb64ffe621a041348c4151ea0f` |
+| `index.html` | `e96d2a919b5a5ae5a69415e5110708269c2c59bb239eb695f2941d0cf840ff47` |
+
 #### 2026年12月24日　営業時間・定休日の説明欄の折りたたみ
 
 - [PR #33 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/974edf440638740b5e8736ff3dce16e7b66ec6d1) と公開候補 `3f1db1ab1159c0062530da73e950568826d173c0` の Git オブジェクトから、3ファイルの SHA-256 を LF 正規化後に計算した。現行 main は前回の候補 `2b7fc61` と一致したため、この組を `sourceSha256` に移し、旧版 `8e07378` の組を承認対象から外した。今回の候補のコミット SHA と再評価済みの組を `reviewedCandidate` に登録した。
