@@ -629,11 +629,31 @@ html.share-dialog-open {
   text-align: left;
 }
 
+.hours-notice > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  cursor: pointer;
+  list-style: none;
+}
+.hours-notice > summary::-webkit-details-marker { display: none; }
+.hours-notice > summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin: 0 5px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.hours-notice[open] > summary::after { transform: rotate(225deg); }
+
 .hours-notice strong {
   display: block;
   margin-bottom: 4px;
   color: #333;
-  font-size: 14px;
+  font-size: 18px;
 }
 
 .hours-notice p {
@@ -649,7 +669,7 @@ html.share-dialog-open {
   }
 
   .hours-notice strong {
-    font-size: 13px;
+    font-size: clamp(13px, 5vw, 17px);
     margin-bottom: 2px;
   }
 }
