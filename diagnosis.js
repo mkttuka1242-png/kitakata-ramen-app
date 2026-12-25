@@ -411,18 +411,19 @@ function diagnosisOpeningMessage(info, date, timing = visitTiming) {
       return today ? "現在、冬季休業中です。" : "ご希望の日は冬季休業の予定です。";
     }
     if (info.closure.type === "relocation") {
-      return today ? "移転準備中です。営業再開日は未定です。" :
-        "移転準備中のため、ご希望の日の営業予定はわかりません。";
+      return info.closure.label + "です。";
     }
     if (info.closure.type === "long-term") {
       return today ? "現在、長期休業中です。" : "ご希望の日は長期休業の予定です。";
     }
-    if (info.closure.label === "年末年始休業") return today ? "本日は年末年始休業です。" : "ご希望の日は年末年始休業です。";
+    if (["年末年始休業", "元日休業", "三が日休業"].includes(info.closure.label))
+      return (today ? "本日は" : "ご希望の日は") + info.closure.label + "です。";
     return today ? "本日は臨時休業です。" : "ご希望の日は臨時休業の予定です。";
   }
   if (!date) return "来店日が決まったら、営業時間をご確認ください。";
   if (timing === "now" && info?.minutesToOpen) return `まもなく開店（あと${info.minutesToOpen}分）`;
-  if (info?.specialOpening?.hoursUnconfirmed || info?.status === "last-order-ended") return info.label;
+  if (info?.specialOpening?.hoursUnconfirmed || info?.status === "last-order-ended" || info?.status === "last-entry-ended") return info.label;
+  if (info?.specialOpening?.closeUnconfirmed && info.status === "unknown") return info.label;
   if (info?.specialOpening?.opensAt) {
     if (info.status === "unknown") return "閉店時刻が決まっていないため、ご希望の時刻の営業予定は確認できませんでした。";
     if (info.status === "possible") return "ご希望の日時は開店予定です。";
@@ -477,6 +478,7 @@ function renderDiagnosisAlternatives(kind, results) {
       ["possible", "ご希望の時間に営業予定のお店"],
       ["soon", "まもなく開店するお店"],
       ["unknown", "営業予定がわからないお店"],
+      ["last-entry-ended", "最終入店時刻を過ぎたお店"],
       ["last-order-ended", "ラストオーダーが終了したお店"],
       ["closed", "定休日・営業時間外のお店"],
     ];
@@ -602,7 +604,8 @@ function formatDiagnosisHours(hours, note) {
   return hours ? withHoursNote(formatServiceHours(hours), note) : "わかりません";
 }
 
-function usualDiagnosisHours(shop) {
+function usualDiagnosisHours(shop, date = new Date()) {
+  shop = regularSchedule(shop, closureDateKey(date));
   const lines = [];
   const add = (label, hours) => {
     if (hours) lines.push((label ? label + " " : "") + formatDiagnosisHours(hours, shop.hoursNote));
@@ -628,14 +631,14 @@ function usualDiagnosisHours(shop) {
 }
 
 function diagnosisHoursDetails(shop, date, info) {
-  if (!date || info.closure) return ["通常の営業時間", usualDiagnosisHours(shop)];
+  if (!date || info.closure) return ["通常の営業時間", usualDiagnosisHours(shop, date ?? new Date())];
   if (info.specialOpening) return ["特別営業時間", formatSpecialOpeningHours(info.specialOpening)];
   const localDate = japanScheduleClock(date);
   const displayDate = info.previousDay ? previousScheduleDate(localDate, true) : localDate;
   const label = displayDate === localDate ? "営業時間" : "営業時間（前日から続く営業）";
   const specialOpening = getShopSpecialOpening(shop.id, dateKey(displayDate, true));
   return [label, specialOpening ? formatSpecialOpeningHours(specialOpening) :
-    formatDiagnosisHours(registeredHoursForDate(shop, displayDate, true), shop.hoursNote)];
+    formatDiagnosisHours(registeredHoursForDate(shop, displayDate, true), regularSchedule(shop, dateKey(displayDate, true)).hoursNote)];
 }
 
 function diagnosisVisitLabel(date) {
@@ -654,13 +657,14 @@ function appendDiagnosisShopDetails(shop, date, closureDate) {
   name.textContent = shop.name;
   const details = document.createElement("dl");
   details.className = "diagnosis-shop-details";
-  const regularClosure = regularClosureText(shop);
+
   function renderDetails(visit, day) {
     const info = diagnosisShopStatus(shop, visit, Boolean(visit), day);
     details.replaceChildren();
     appendShopDetail(details, "希望日時", diagnosisVisitLabel(visit));
     appendShopDetail(details, "営業予定", diagnosisOpeningMessage(info, visit));
     appendShopDetail(details, ...diagnosisHoursDetails(shop, visit, info));
+    const regularClosure = regularClosureText(regularSchedule(shop, closureDateKey(visit ?? new Date())));
     appendShopDetail(details, "定休日", regularClosure === "登録なし" ? "わかりません" : regularClosure);
   }
   renderDetails(date, closureDate);
@@ -789,7 +793,17 @@ diagnosisPanel.addEventListener("change", event => {
 });
 
 function canSuggestShop(shop, date) {
-  return !unconfirmedShopIds.has(shop.id) && !getShopClosure(shop.id, date);
+  if (unconfirmedShopIds.has(shop.id) || getShopClosure(shop.id, date)) return false;
+  if (!date || Number.isNaN(date.getTime())) return true;
+  const day = closureDateKey(date);
+  const opening = getShopSpecialOpening(shop.id, day);
+  if (opening?.scheduleUnconfirmed || opening?.reservationRequired) return false;
+  // 協会表と既存の定休日が一致する日も、期間中は候補に出さない。
+  if (!opening && ((day >= "2026-12-26" && day <= "2027-01-11" && newYearDatedShops.has(shop.id)) ||
+      regularSchedule(shop, day) !== shop)) {
+    return scheduleForDate(shop, japanScheduleClock(date), true).status !== "closed";
+  }
+  return true;
 }
 
 function getRouletteCandidates(date = new Date(), onlyOpen = openFilter) {
@@ -907,7 +921,7 @@ function pickRecommendedRamenShop({ another = false } = {}) {
       ...shop,
       diagnosisReason: "ご希望の坂内食堂です。喜多方ラーメンの歴史を伝える老舗の一軒です。",
       diagnosisUnknown: Boolean(date) && info.status === "unknown",
-      diagnosisClosed: info.status === "closed" || info.status === "last-order-ended",
+      diagnosisClosed: ["closed", "last-order-ended", "last-entry-ended"].includes(info.status),
       diagnosisClosure: info.closure,
     };
   }

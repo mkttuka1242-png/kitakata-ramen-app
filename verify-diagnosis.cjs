@@ -112,14 +112,15 @@ async function verifyOpeningGuidance() {
     return run(`diagnosisOpeningMessage(diagnosisShopStatus(shopData.find(s => s.id === ${id}), new Date(), true), new Date(), "${timing}")`);
   };
   equal(message(14, '2026-12-23T06:47'), 'ご希望の日は定休日です。', 'weekly closure');
-  equal(message(14, '2027-01-01T06:47'), '本日は年末年始休業です。', 'holiday closure');
+  equal(message(14, '2027-01-01T06:47'), '本日は元日休業です。', 'holiday closure');
   equal(message(14, '2026-12-30T06:47'), 'まもなく開店（あと13分）', 'special opening overrides weekly closure');
   equal(message(45, '2026-12-27T07:15'), 'ご希望の時間は営業時間外です。', 'no fallback to regular opening');
   equal(message(45, '2026-12-27T07:45'), 'まもなく開店（あと15分）', 'special start wins');
   equal(message(2, '2027-01-02T06:47'), 'まもなく開店（あと13分）', 'known start with unknown close');
   equal(message(4, '2026-12-23T10:45'), 'まもなく開店（あと15分）', 'second service');
   equal(message(14, '2026-12-21T06:47', 'later'), 'ご希望の時間は営業時間外です。', 'date lookup is not now');
-  for (const [id, time] of [[62, '2026-12-31T09:45'], [85, '2027-01-06T10:45'],
+  equal(message(62, '2026-12-31T09:45'), 'まもなく開店（あと15分）', 'Lala regular hours apply');
+  for (const [id, time] of [[85, '2027-01-06T10:45'],
     [6, '2026-12-21T10:45'], [1, '2026-12-21T10:45'], [14, '2030-12-02T06:47']]) {
     check(!message(id, time).includes('まもなく'), id + ' unconfirmed information ' + time);
   }
@@ -526,7 +527,8 @@ async function verifyOpeningGuidance() {
   holidayUI.timing('later');
   holidayUI.submitLater('2027-01-01','morning');
   const holidayIds = Array.from(holiday.run(possibleAtVisit));
-  check(holidayIds.includes(28), 'New Year holiday uses 07:00 holiday opening');
+  check(!holidayIds.includes(28), 'Ajian closes on New Year despite holiday opening');
+  check(holidayIds.includes(70), 'Men Samurai opens at 07:00 on New Year');
   check(!holidayIds.includes(43), 'dated winter hours override holiday early opening');
   holidayUI.action('back-from-purpose');
   holidayUI.submitLater('2027-03-06','morning');

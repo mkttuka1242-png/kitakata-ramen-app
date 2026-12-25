@@ -28,7 +28,7 @@ async function boot({stored='[2]', fail=false, blocked=false, pending=false, now
  const shopCard=index=>get('shops').children[index];
  const shopButton=index=>shopCard(index)?.querySelector('.visit-button');
  const doc={documentElement:new Element(),getElementById:get,createElement:()=>new Element(),querySelector:s=>get(s),querySelectorAll:s=>s==='#shops .shop-card'?get('shops').children:[]};
- let resolveFetch; const response={ok:true,json:async()=>({'2026-01-01':'fixture','2026-11-03':'fixture','2025-01-01':'fixture','2027-01-01':'fixture','2027-03-22':'fixture'})};
+ let resolveFetch; const response={ok:true,json:async()=>({'2026-01-01':'fixture','2026-11-03':'fixture','2025-01-01':'fixture','2027-01-01':'fixture','2027-01-11':'fixture','2027-03-22':'fixture'})};
  const windowEvents=new Element();
  const sandbox={document:doc,localStorage:{getItem:k=>{if(blocked)throw Error('blocked');return storage.get(k)??null;},setItem:(k,v)=>{if(blocked)throw Error('blocked');storage.set(k,v);}},fetch:()=>pending?new Promise(r=>resolveFetch=r):fail?Promise.reject(Error('offline')):Promise.resolve(response),AbortController,Event,setTimeout:()=>1,clearTimeout(){},setInterval(){},window:{confirm:()=>true,open:(...a)=>sandbox.opened.push(a),addEventListener:(name,fn)=>windowEvents.addEventListener(name,fn),dispatchEvent:event=>windowEvents.fire(event.type,event)},opened:[],console};
  const analyticsEvents=[];
@@ -81,14 +81,12 @@ if (require.main === module) (async()=>{
    check(kirin.run('isOpenNow(kirinShop)') === open, 'Kirin isOpenNow at ' + time);
    check(kirin.run('diagnosisShopStatus(kirinShop, new Date(), true).label') === label, 'Kirin timed diagnosis at ' + time);
    check(kirin.run('diagnosisShopStatus(kirinShop, new Date()).label') ===
-     (label === '定休日' ? label : '営業時間：' + hours), 'Kirin date-only diagnosis at ' + time);
+     (['定休日','年末年始休業'].includes(label) ? label : '営業時間：' + hours), 'Kirin date-only diagnosis at ' + time);
  }
 
  for (const [time, hours] of [
    ['2026-11-30T23:59:59.999', '10:00-16:00'], ['2026-12-01T00:00:00.000', '10:00-16:00'],
    ['2026-12-01T00:00:00.001', '10:00-16:00'],
-   ['2026-12-31T23:59:59.999', '10:00-16:00'], ['2027-01-01T00:00:00.000', '10:00-14:00'],
-   ['2027-01-01T00:00:00.001', '10:00-14:00'],
    ['2027-02-28T23:59:59.999', '10:00-14:00'], ['2027-03-01T00:00:00.000', '10:00-16:00'],
    ['2027-03-01T00:00:00.001', '10:00-16:00'],
  ]) checkKirin(time, hours, false);
@@ -97,8 +95,8 @@ if (require.main === module) (async()=>{
    ['2026-11-29', '07:00-16:00', '06:59', '15:59'],
    ['2026-12-01', '10:00-16:00', '09:59', '15:59'],
    ['2026-12-05', '10:00-16:00', '09:59', '15:59'],
-   ['2026-12-31', '10:00-16:00', '09:59', '15:59'],
-   ['2027-01-01', '10:00-14:00', '09:59', '13:59'],
+   ['2026-12-29', '10:00-16:00', '09:59', '15:59'],
+   ['2027-01-02', '10:00-14:00', '09:59', '13:59'],
    ['2027-02-28', '10:00-14:00', '09:59', '13:59'],
    ['2027-03-01', '10:00-16:00', '09:59', '15:59'],
    ['2027-03-06', '07:00-16:00', '06:59', '15:59'],
@@ -113,13 +111,20 @@ if (require.main === module) (async()=>{
    checkKirin(date + 'T' + closes + ':00.000', hours, false);
    checkKirin(date + 'T' + closes + ':00.001', hours, false);
  }
+ // 期間別の通常時間は切り替わるが、年末年始休業が優先される。
+ for (const [date,hours] of [['2026-12-31','10:00-16:00'],['2027-01-01','10:00-14:00']]) {
+   for (const time of ['00:00:00.000','00:00:00.001','09:59:59.999','10:00:00','10:00:00.001',
+     '13:59:59.999','14:00:00','14:00:00.001','15:59:59.999','16:00:00','16:00:00.001','23:59:59.999']) {
+     checkKirin(date + 'T' + time, hours, false, '年末年始休業');
+   }
+ }
  checkKirin('2026-12-02T12:00:00', '10:00-16:00', false, '定休日');
  checkKirin('2027-01-06T12:00:00', '10:00-14:00', false, '定休日');
  checkKirin('2027-03-03T12:00:00', '10:00-16:00', false, '定休日');
 
  kirin.run('shopData.splice(0, shopData.length, kirinShop); visitTiming = "now";');
  for (const [time, expected] of [
-   ['2026-12-31T14:00:00', 43], ['2027-01-01T14:00:00', null],
+   ['2026-12-29T14:00:00', 43], ['2026-12-31T14:00:00', null], ['2027-01-01T14:00:00', null],
    ['2027-02-28T14:00:00', null], ['2027-03-01T14:00:00', 43],
  ]) {
    kirin.setNow(time);
