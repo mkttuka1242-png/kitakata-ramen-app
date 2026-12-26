@@ -119,7 +119,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 87, name: "ほがらか食堂", area: "山都町", color: "blue", hours: "10:00-15:00", closedDays: [3] },
       { id: 88, name: "山都そば処 萬長", area: "山都町", color: "blue", hours: "11:00-14:00", closedDays: [2] },
       { id: 89, name: "食堂たんぽぽ", area: "山都町", color: "blue", hours: "11:00-15:00", closedDays: [1] },
-      { id: 90, name: "吉田屋", area: "高郷町", color: "blue", hours: "11:00-14:00,17:00-21:00" },
+      { id: 90, name: "吉田屋", area: "高郷町", color: "blue", hours: "11:00-14:00,17:00-21:00", hoursNote: "夜は事前予約制" },
       { id: 91, name: "味処こまち", area: "高郷町", color: "blue", hours: "11:00-13:30,17:00-21:00", closedDays: [1, 3] },
       { id: 92, name: "幸楽苑 喜多方店", area: "喜多方（市街地）", color: "blue",
         hoursWeekday: korakuenKitakataWeekday, hoursWeekend: korakuenKitakataWeekend },
