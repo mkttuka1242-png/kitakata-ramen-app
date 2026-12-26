@@ -21,8 +21,8 @@
   "knownUnprotectedMain": false,
   "operationalAssessments": {
     "headers": {
-      "assessedOn": "2026-12-08",
-      "reviewBy": "2027-01-08",
+      "assessedOn": "2026-12-26",
+      "reviewBy": "2027-01-26",
       "impact": "GitHub Pages omits the listed response headers; the site lacks their protocol, framing or browser restrictions.",
       "response": "Keep HTTPS enforcement, report unsupported headers and consider the cost and regression impact of a header-capable delivery layer."
     },
@@ -94,7 +94,7 @@
       "nvdLastModified": "2026-11-11T23:10:00.263",
       "assessment": {
         "assessedOn": "2026-12-26",
-        "reviewBy": "2027-01-08",
+        "reviewBy": "2027-01-26",
         "impact": "Site popup builds DOM nodes with textContent; coordinates are numeric and the map link uses a fixed HTTPS destination with encoded query data.",
         "response": "Keep DOM/text-only popup handling and re-evaluate the advisory, any fixed release and changes to public popup inputs before the deadline.",
         "version": "1.9.4",
