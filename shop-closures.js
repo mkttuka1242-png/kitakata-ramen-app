@@ -575,6 +575,30 @@ function registerNewYearCalendar() {
   closed(90, "12-31", "01-03");
   plan(90, "01-04", { ...partial, reservationRequired: true, note: "要事前予約" }, "01-11");
 
+  // 年末年始の予定を確認できていない15店。推測で営業中と案内せず、確認できた店から個別の予定に置き換える。
+  const unverified = {
+    hoursUnconfirmed: true, scheduleUnconfirmed: true, label: "営業情報確認中",
+    // 協会表に日別の予定がないため、協会を出典として表示しない。
+    checkedOn: undefined, sourceName: undefined, sourceUrl: undefined,
+  };
+  for (const id of [
+    7, // 福島屋
+    34, // 蔵座敷 あづまさ
+    42, // 喜多屋
+    47, // 台湾料理 広源
+    49, // せせらぎ食堂
+    57, // RAMEN SHOKUDO! ばぶるす
+    68, // そば処 うちうみ
+    76, // 大森食堂
+    81, // 丸萬食堂
+    84, // 御食事処 丸市
+    86, // じんべい
+    87, // ほがらか食堂
+    88, // 山都そば処 萬長
+    89, // 食堂たんぽぽ
+    95, // カラオケレストラン グー喜多方店
+  ]) plan(id, "12-26", unverified, "01-11");
+
   // 中華 栄豊。3月頃までとの案内で、開始日と再開日は指定されていない。
   shopClosures[39] = [{
     type: "winter", label: "冬期休業（3月頃まで）", startDate: null, endDate: null,

@@ -323,9 +323,13 @@ async function verifyDecemberUpdates() {
   get('filter-open').click();
   for (const [instant, closed] of [
     ['2026-12-17T12:00:00', false], ['2026-12-23T12:00:00', true],
+    ['2026-12-25T12:00:00', false], ['2026-12-25T23:59:59', false],
+    ['2026-12-26T00:00:00', false], ['2026-12-26T12:00:00', false],
     ['2026-12-26T23:59:59', false], ['2026-12-27T00:00:00', true],
     ['2026-12-27T23:59:59', true], ['2026-12-28T00:00:00', false],
     ['2026-12-31T12:00:00', false], ['2027-01-01T12:00:00', false],
+    ['2027-01-11T23:59:59', false], ['2027-01-12T00:00:00', false],
+    ['2027-01-12T12:00:00', false], ['2027-01-13T12:00:00', true],
     ['2027-01-24T12:00:00', false], ['2027-01-31T12:00:00', true],
     ['2027-02-21T12:00:00', false], ['2027-02-28T12:00:00', true],
   ]) {
@@ -334,12 +338,14 @@ async function verifyDecemberUpdates() {
     for (const card of [kitaya, miyoshi]) {
       const {id, name} = card.shop;
       const context = name + ' ' + instant;
-      const isClosed = card === kitaya && closed;
-      const known = card === kitaya;
+      // 喜多屋も、年末年始の予定を確認できるまでは営業中・定休日と判定しない。
+      const unverified = card === kitaya && instant >= '2026-12-26' && instant < '2027-01-12';
+      const known = card === kitaya && !unverified;
+      const isClosed = known && closed;
       const open = known && !isClosed && instant.includes('T12:');
       const state = !known ? 'unknown' : open ? 'possible' : 'closed';
       equal(card.status.textContent, !known ? '営業情報確認中' : isClosed ? '定休日' : open ? '営業時間内' : '営業時間外', context);
-      equal(card.hours.textContent, known ? '11:00～14:30（スープなくなり次第終了）' : '確認中', context + ' profile hours');
+      equal(card.hours.textContent, known ? '11:00～14:30（スープなくなり次第終了）' : unverified ? '営業情報確認中' : '確認中', context + ' profile hours');
       equal(card.card.hidden, !open, context + ' filtered card');
       equal(visibleMarkers.has(markerFor(name)), open, context + ' filtered map');
       equal(run('getRouletteCandidates().some(s => s.id === ' + id + ')'), open, context + ' filtered roulette');
@@ -550,9 +556,9 @@ async function verifyAssociationCalendar() {
     [8,'2026-12-29T10:59','closed'], [8,'2026-12-29T11:00','possible'], [8,'2026-12-29T15:00','closed'],
     [11,'2026-12-26T12:00','closed'], [11,'2026-12-31T18:29','possible'], [11,'2026-12-31T18:30','closed'],
     [21,'2027-01-01T07:00','possible'], [21,'2027-01-05T12:00','closed','定休日'],
-    [42,'2027-01-07T14:29','possible'], [42,'2027-01-07T14:30','closed'],
+    [42,'2027-01-14T14:29','possible'], [42,'2027-01-14T14:30','closed'],
     [43,'2026-12-30T10:00','possible'], [43,'2026-12-30T16:00','closed'],
-    [49,'2026-12-25T14:00','closed'], [49,'2026-12-26T14:59','possible'], [49,'2026-12-26T15:00','closed'],
+    [49,'2026-12-25T14:00','closed'], [49,'2027-01-16T14:59','possible'], [49,'2027-01-16T15:00','closed'],
     [53,'2027-01-08T20:29','possible'], [53,'2027-01-09T20:30','closed'], [53,'2027-01-10T19:30','closed'],
     [53,'2027-01-12T18:00','closed'], [53,'2027-01-13T12:00','closed','定休日'],
     [60,'2027-01-03T12:00','closed','定休日'], [60,'2027-01-04T19:00','unknown'],
@@ -605,9 +611,28 @@ async function verifyAssociationCalendar() {
     }
   }
   for (const id of [8,61,62]) equal(shopClosureOn(id,'2027-01-11'),null,'no duplicate Monday closure ' + id);
-  equal(getShopSpecialOpening(47,'2027-01-01'),null,'unlisted shop unchanged');
-  equal(getRouletteCandidates(at('2026-12-29T12:00'),false).includes(shop(47)),true,'unlisted roulette unchanged');
-  equal(getShopSpecialOpening(42,'2027-01-01'),null,'referral is not an undecided date');
+  // 予定を確認できていない15店は、12/26〜1/11の全日で営業中・候補に出さず、前後の日は従来どおり。
+  for (const id of [7,34,42,47,49,57,68,76,81,84,86,87,88,89,95]) {
+    const s = shop(id);
+    for (let i = 0; i < 17; i++) {
+      const day = new Date(Date.UTC(2026,11,26+i)).toISOString().slice(0,10);
+      const entry = getShopSpecialOpening(id,day);
+      equal(entry.sourceName || entry.sourceUrl || entry.checkedOn, undefined, s.name + day + ' no borrowed source');
+      for (const time of ['00:00','01:00','12:00','18:00','23:59']) {
+        const date = at(day + 'T' + time), context = s.name + day + time;
+        const info = shopHoursStatus(s,date);
+        equal(info.status, 'unknown', context + ' unverified');
+        equal(info.label, '営業情報確認中', context + ' wording');
+        equal(getRouletteCandidates(date,true).includes(s), false, context + ' not open');
+        equal(getRouletteCandidates(date,false).includes(s), false, context + ' no roulette');
+        equal(getDiagnosisCandidates(date).includes(s), false, context + ' no diagnosis');
+      }
+    }
+    for (const day of ['2026-12-25','2027-01-12']) {
+      equal(getShopSpecialOpening(id,day), null, s.name + day + ' ordinary schedule');
+      equal(getRouletteCandidates(at(day+'T12:00'),false).includes(s), true, s.name + day + ' candidate');
+    }
+  }
   equal(getShopSpecialOpening(85,'2027-01-04').hours,'11:00-14:00','official Monday opening');
   equal(getShopSpecialOpening(6,'2027-01-04'), null, 'Maruya ordinary display');
   for (const day of ['2027-01-12','2027-01-13','2027-01-19','2027-01-20']) {
@@ -620,6 +645,17 @@ async function verifyAssociationCalendar() {
   }
   equal(getShopSpecialOpening(45,'2026-12-27').checkedOn,'2026-12-10','preserve existing Kofuku evidence');
   equal(shopClosureOn(39,'2027-01-12').endDate,null,'winter reopening remains unknown');
+  // 吉田屋：年末年始は協会表の「要事前予約」、通常営業に戻ったら夜の予約制を表示する。
+  const yoshida = run('shopCards.find(c => c.shop.id === 90)');
+  for (const [instant, text] of [
+    ['2026-12-26T12:00','営業予定（要事前予約）'], ['2027-01-11T18:00','営業予定（要事前予約）'],
+    ['2027-01-12T12:00','11:00～14:00 / 17:00～21:00（夜は事前予約制）'],
+    ['2027-01-12T18:00','11:00～14:00 / 17:00～21:00（夜は事前予約制）'],
+  ]) {
+    setNow(at(instant).getTime());
+    run('refreshHours()');
+    equal(yoshida.hours.textContent, text, instant + ' Yoshida reservation note');
+  }
   setNow(at('2026-12-31T12:00').getTime());
   run('refreshHours()');
   get('filter-open').click();
@@ -949,7 +985,7 @@ async function verifyLastOrderPeriods() {
   const bannaiClosureRow = 'bannaiCard.scheduleNotice.children[0].children[2].querySelector(".shop-notice-source")';
   equal(run(bannaiClosureRow + '.textContent'), '特別営業・休業情報の確認日：2026年12月4日', 'Bannai closure keeps earlier checked date');
   equal(run(bannaiClosureRow + '.children[0].href'), bannaiSource, 'Bannai closure keeps official source link');
-  equal(run('shopCards.find(item=>item.shop.id===47).scheduleNotice'), null, 'unaffected card has no notice');
+  equal(run('shopCards.find(item=>item.shop.id===48).scheduleNotice'), null, 'unaffected card has no notice');
   run('bannaiCard.laterNotices.open=true; const foldout=bannaiCard.laterNotices; refreshHours();');
   equal(run('foldout===bannaiCard.laterNotices && foldout.open'), true, 'routine refresh preserves open details');
 

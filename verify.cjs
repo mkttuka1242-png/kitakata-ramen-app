@@ -57,7 +57,7 @@ if (require.main === module) (async()=>{
  b.get('start-diagnosis').click();check(b.get('diagnosis-panel').innerHTML.includes('喜多方市を訪れたこと'), 'obsolete question history does not block onboarding');
  b.run('showDiagnosisResult(null)'); b.get('diagnosis-panel').children.find(e => e.listeners.click?.length).click();check(b.run('visitTiming===null') && b.get('diagnosis-panel').innerHTML.includes('data-visit-timing'),'retry works');
  const offline=await boot({fail:true});check(offline.run('holidayState')==='failed','failure state');check(offline.get('holiday-status').textContent.includes('取得できません'),'failure notice');check(offline.run('isOpenNow(shopData[1])')===false,'unknown excluded');
- const loading=await boot({pending:true});loading.get('filter-open').click();check(loading.get('result-count').textContent==='表示中 0店','pending excluded');await loading.finish();check(loading.run('holidayState')==='ready','fetch completed');check(loading.get('result-count').textContent=== '表示中 '+loading.run('shopData.filter(s=>isOpenNow(s)).length')+'店','fetch refilters');
+ const loading=await boot({pending:true,now:'2026-11-09T12:00:00+09:00'});loading.get('filter-open').click();check(loading.get('result-count').textContent==='表示中 0店','pending excluded');await loading.finish();check(loading.run('holidayState')==='ready','fetch completed');check(loading.get('result-count').textContent=== '表示中 '+loading.run('shopData.filter(s=>isOpenNow(s)).length')+'店','fetch refilters');
  const status=(shop, date, strict=false)=>b.run('shopHoursStatus('+JSON.stringify(shop)+',new Date('+JSON.stringify(date)+'),true,'+strict+').status');
  const normal={hours:'11:00-14:00,17:00-20:00',closedDays:[]};
  check(status(normal,'2026-11-09T11:00:00')==='possible','opening inclusive');check(status(normal,'2026-11-09T14:00:00')==='closed','closing exclusive');check(status(normal,'2026-11-09T16:00:00')==='closed','lunch break');
@@ -159,7 +159,7 @@ if (require.main === module) (async()=>{
    check(x.run('visitTiming===null') && x.get('diagnosis-panel').innerHTML.includes('data-visit-timing'), scenario.name+' retry');
    if (scenario.options.pending) await x.finish();
  }
- const known=await boot();
+ const known=await boot({now:'2026-11-09T12:00:00+09:00'});
  known.run(bannaiAnswer + 'visitTiming="today-lunch";');
  for (const [date, closed, message] of [['2026-11-09T12:00:00',false,normalResultText], ['2026-11-09T19:00:00',true,'ご希望の時間は営業時間外です。'], ['2026-11-12T12:00:00',true,'ご希望の日は定休日です。']]) {
    known.run('getVisitDate=()=>new Date('+JSON.stringify(date)+');');
