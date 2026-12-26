@@ -157,7 +157,7 @@ test('an expired CVE assessment, a changed code path or an additional sink fails
   const altered = reviewedContext();
   altered.sourceHashes.set(tracked.assessment.popupFile, 'different digest');
   for (const context of [
-    { ...reviewedContext(), today: '2027-01-09' },
+    { ...reviewedContext(), today: '2027-01-27' },
     altered,
     { ...reviewedContext(), popupFiles: new Set([tracked.assessment.popupFile, 'new-popup.js']) },
     {},
@@ -216,7 +216,7 @@ test('the approved candidate commit and all three source hashes match the Decemb
 
 test('the PR #36 main hashes are pinned and retired or unreviewed sources are rejected', async () => {
   assert.equal(tracked.assessment.assessedOn, '2026-12-26');
-  assert.equal(tracked.assessment.reviewBy, '2027-01-08');
+  assert.equal(tracked.assessment.reviewBy, '2027-01-26');
   assert.deepEqual(tracked.assessment.sourceSha256, {
     'map-view.js': '2a5095626e617c94b1f32e842c6b7cef74be0484cf1f5e143bd708c8ad7a5aaf',
     'app.js': 'c4db73b3cf30f22d71b29ce80edd13f1c2b380ab6416976073863615e49c6547',
@@ -267,13 +267,13 @@ test('the retired main from before PR #33 is blocked', async () => {
   await assertAdvisoryBlocked({ ...reviewedContext(), sourceHashes });
 });
 
-test('the complete reviewed candidate is accepted through January 8 in Japan', async () => {
+test('the complete reviewed candidate is accepted through January 26 in Japan', async () => {
   const result = await checks.checkLibrary(leafy, advisoryFixture(), {
-    ...candidateContext(), today: '2027-01-08',
+    ...candidateContext(), today: '2027-01-26',
   });
   assert.deepEqual(kinds(result), ['KNOWN']);
   assert.equal(result[0].blocking, false);
-  assert.match(result[0].message, /2027-01-08/);
+  assert.match(result[0].message, /2027-01-26/);
 });
 
 test('both complete sets are accepted on the assessment date and rejected before it', async () => {
@@ -352,7 +352,7 @@ test('incomplete or malformed candidate policy data does not authorize candidate
 });
 
 test('the reviewed candidate still requires an active assessment and unchanged popup use', async () => {
-  await assertAdvisoryBlocked({ ...candidateContext(), today: '2027-01-09' });
+  await assertAdvisoryBlocked({ ...candidateContext(), today: '2027-01-27' });
   await assertAdvisoryBlocked({ ...candidateContext(), popupFiles: new Set() });
   await assertAdvisoryBlocked({ ...candidateContext(), popupFiles: new Set(['map-view.js', 'other.js']) });
 });
@@ -406,7 +406,7 @@ test('wrong redirect and failed HTTPS connection are kept distinct', async () =>
 test('known missing headers and invalid configured headers have different severities', () => {
   const result = checks.checkHeaders({
     ...pageHeaders, 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=0',
-  }, '/', '2026-12-08');
+  }, '/', '2026-12-26');
   assert.ok(result.some(issue => issue.kind === 'ANOMALY'));
   assert.ok(result.some(issue => issue.kind === 'KNOWN' && !issue.blocking));
   assert.equal(result.some(issue => issue.message.includes('x-content-type-options')), false);

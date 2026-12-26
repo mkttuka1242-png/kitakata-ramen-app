@@ -48,6 +48,50 @@ async function boot({stored='[2]', fail=false, blocked=false, pending=false, now
 }
 if (require.main === module) (async()=>{
  let checks=0; const check=(v,msg)=>{assert.ok(v,msg);checks++;};
+ const noticeMarkup=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ check(/<details open class="hours-notice">\s*<summary>.*<\/summary>[\s\S]*?<\/details>\s*<div id="result-count">/.test(noticeMarkup),'native hours disclosure precedes results');
+ const visitKey='kitakata-ramen-visited-v1';
+ for(const [stored,open] of [[null,true],['[]',true],['[999]',true],['[2]',false],['[2,95]',false]]){
+   const app=await boot({stored});
+   const notice=app.get('.hours-notice');
+   check(notice.open===open,'initial disclosure uses listed visits: '+stored);
+   check(app.storage.get(visitKey)===stored,'disclosure leaves visit storage intact');
+   check(app.get('holiday-status').parentElement===notice,'holiday status belongs to disclosure');
+ }
+ const first=await boot({stored:null,pending:true});
+ const guide=first.get('.hours-notice');
+ first.shopButton(0).click();
+ check(guide.open,'first visit does not collapse open guide');
+ guide.open=false;
+ await first.finish();
+ check(!guide.open,'holiday update respects manual collapse');
+ const returning=await boot({stored:first.storage.get(visitKey)});
+ const savedGuide=returning.get('.hours-notice');
+ check(savedGuide.open===false,'reload with saved visit starts collapsed');
+ returning.shopButton(0).click();
+ check(!savedGuide.open,'removing last visit does not open guide');
+ savedGuide.open=true;
+ returning.shopButton(0).click();
+ check(savedGuide.open,'manual expansion survives visit addition');
+ savedGuide.open=false;
+ returning.get('reset').click();
+ check(!savedGuide.open,'reset respects manual collapse');
+ const cleared=await boot({stored:returning.storage.get(visitKey)});
+ check(cleared.get('.hours-notice').open,'reload after reset starts expanded');
+ for(const [app,open] of [[cleared,false],[first,true]]){
+   const notice=app.get('.hours-notice');
+   notice.open=open;
+   const saved=app.storage.get(visitKey);
+   app.get('shop-search').value='坂内';
+   app.get('shop-search').fire('input');
+   check(notice.open===open,'search preserves disclosure');
+   app.get('filter-open').click();
+   check(notice.open===open,'open filter preserves disclosure');
+   app.setNow('2026-12-31T14:30:00+09:00');
+   app.run('refreshHours()');
+   check(notice.open===open,'hours refresh preserves disclosure');
+   check(app.storage.get(visitKey)===saved,'search and refresh preserve visits');
+ }
  const b=await boot(); check(b.get('shops').children.length===95,'95 cards'); check(b.run('visited.includes(2)'),'existing record');
  b.get('filter-visited').click(); check(b.get('result-count').textContent==='表示中 1店','visited filter'); b.shopButton(1).click(); check(b.get('result-count').textContent==='表示中 0店','toggle refresh');
  b.get('filter-unvisited').click(); b.shopButton(0).click(); check(b.get('result-count').textContent==='表示中 94店','unvisited refresh'); b.get('filter-visited').click(); b.get('reset').click(); check(b.get('result-count').textContent==='表示中 0店','reset refresh');

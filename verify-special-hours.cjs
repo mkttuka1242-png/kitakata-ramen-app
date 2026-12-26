@@ -645,10 +645,10 @@ async function verifyAssociationCalendar() {
   }
   equal(getShopSpecialOpening(45,'2026-12-27').checkedOn,'2026-12-10','preserve existing Kofuku evidence');
   equal(shopClosureOn(39,'2027-01-12').endDate,null,'winter reopening remains unknown');
-  // 吉田屋：年末年始は協会表の「要事前予約」、通常営業に戻ったら夜の予約制を表示する。
+  // 吉田屋：年末年始は予約条件を「夜は要事前予約」と表示し、通常営業に戻ったら夜の予約制を表示する。
   const yoshida = run('shopCards.find(c => c.shop.id === 90)');
   for (const [instant, text] of [
-    ['2026-12-26T12:00','営業予定（要事前予約）'], ['2027-01-11T18:00','営業予定（要事前予約）'],
+    ['2026-12-26T12:00','営業予定（夜は要事前予約）'], ['2027-01-11T18:00','営業予定（夜は要事前予約）'],
     ['2027-01-12T12:00','11:00～14:00 / 17:00～21:00（夜は事前予約制）'],
     ['2027-01-12T18:00','11:00～14:00 / 17:00～21:00（夜は事前予約制）'],
   ]) {

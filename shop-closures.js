@@ -571,9 +571,9 @@ function registerNewYearCalendar() {
   closed(91, "01-01");
   closed(91, "01-04", "01-06");
   // 吉田屋
-  plan(90, "12-26", { ...partial, reservationRequired: true, note: "要事前予約" }, "12-30");
+  plan(90, "12-26", { ...partial, reservationRequired: true, note: "夜は要事前予約" }, "12-30");
   closed(90, "12-31", "01-03");
-  plan(90, "01-04", { ...partial, reservationRequired: true, note: "要事前予約" }, "01-11");
+  plan(90, "01-04", { ...partial, reservationRequired: true, note: "夜は要事前予約" }, "01-11");
 
   // 年末年始の予定を確認できていない15店。推測で営業中と案内せず、確認できた店から個別の予定に置き換える。
   const unverified = {
