@@ -56,7 +56,7 @@ const hasegawaScheduleSource = {
   checkedOn: "2026-12-27", sourceName: "店舗公式Instagram",
   sourceUrl: instagramSchedules[55].url, profileLabel: "公式Instagram",
 };
-const hasegawaOpening = { hoursUnconfirmed: true, note: "営業時間は確認中", ...hasegawaScheduleSource };
+const hasegawaOpening = { hoursUnconfirmed: true, label: "営業日", note: "営業時間は確認中", ...hasegawaScheduleSource };
 
 const lalaScheduleSource = {
   checkedOn: "2026-12-14",
