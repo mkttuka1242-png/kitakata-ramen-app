@@ -51,6 +51,13 @@ const instagramSchedules = {
   94: { url: "https://www.instagram.com/hamasushi_jp/", label: "はま寿司 公式Instagram" },
 };
 
+// 長谷川商店。営業日だけを確認済みで、営業時間と2027年1月1日以降の予定は未確認。
+const hasegawaScheduleSource = {
+  checkedOn: "2026-12-27", sourceName: "店舗公式Instagram",
+  sourceUrl: instagramSchedules[55].url, profileLabel: "公式Instagram",
+};
+const hasegawaOpening = { hoursUnconfirmed: true, note: "営業時間は確認中", ...hasegawaScheduleSource };
+
 const lalaScheduleSource = {
   checkedOn: "2026-12-14",
   sourceName: "公式Instagram（2026年12月1日投稿）",
@@ -115,8 +122,10 @@ const shopSpecialOpenings = {
     "2026-12-27": kofukuSundayOpening,
   },
   55: {
-    "2026-12-27": { hoursUnconfirmed: true, label: "移転オープン予定", checkedOn: "2026-12-25",
-      sourceName: "店舗公式Instagram", sourceUrl: instagramSchedules[55].url, profileLabel: "公式Instagram" },
+    "2026-12-27": hasegawaOpening,
+    "2026-12-28": hasegawaOpening,
+    "2026-12-29": hasegawaOpening,
+    "2026-12-30": hasegawaOpening,
   },
   62: {
     "2026-12-31": lalaOpening,
@@ -242,13 +251,11 @@ const shopClosures = {
   ],
   55: [
     {
-      type: "relocation",
-      label: "移転準備中・12月27日移転オープン予定",
-      noticeLabel: "移転準備中",
-      startDate: "2026-11-29",
-      endDate: "2026-12-26",
-      checkedOn: "2026-12-25", sourceName: "店舗公式Instagram",
-      sourceUrl: instagramSchedules[55].url, profileLabel: "公式Instagram",
+      type: "temporary",
+      label: "休業",
+      startDate: "2026-12-31",
+      endDate: "2026-12-31",
+      ...hasegawaScheduleSource,
     },
   ],
   62: [

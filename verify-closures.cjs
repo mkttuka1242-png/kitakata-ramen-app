@@ -298,9 +298,9 @@ async function verifySearchFilters() {
   equal(app.get('shops').children.length, 95, 'all cards retained');
   equal(card.classes.has('visited'), true, 'visit state remains visible');
   equal(app.storage.get(visitedKey), saved, 'storage value is unchanged');
-  const relocation = await boot({ stored: '[55,92]', now: '2026-11-28T14:59:59.999Z', timers: true });
+  const relocation = await boot({ stored: '[55,92]', now: '2026-12-26T14:59:59.999Z', timers: true });
   const relocatedName = '長谷川商店';
-  const relocationLabel = '移転準備中・12月27日移転オープン予定';
+  const openingLabel = '営業予定（営業時間は確認中）';
   const address = '福島県喜多方市字町田8257-5';
   const mapQuery = '37.6455887,139.8684592';
   const relocatedCard = relocation.shopCard(54);
@@ -309,7 +309,7 @@ async function verifySearchFilters() {
   equal(relocatedCard.dataset.shopId, '55', 'relocated shop keeps ID 55');
   equal(relocatedCard.querySelector('.shop-name').textContent, relocatedName, 'official shop name');
   equal(row('住所').children[1].textContent, address, 'new address on card');
-  equal(relocation.run('getShopClosure(55)'), null, 'closure starts after the final business day in Japan');
+  equal(relocation.run('getShopClosure(55)'), null, 'relocation preparation is no longer registered');
   const relocatedMap = loadMap(relocation, relocatedName);
   equal(relocatedMap.pin.coordinates.join(','), mapQuery, 'pin uses verified coordinates');
   equal(relocatedMap.pin.content.children[1].textContent, address, 'new address on pin');
@@ -324,30 +324,50 @@ async function verifySearchFilters() {
   equal(relocatedMap.pin.opacity, 1, 'prior visit carries over to new pin');
   equal(relocation.storage.get(visitedKey), '[55,92]', 'previous visits need no migration');
 
-  for (const instant of ['2026-11-28T15:00:00.000Z', '2026-12-26T14:59:59.999Z']) {
-    relocation.setNow(instant);
+  const relocatedStatus = relocatedCard.querySelector('.open-status');
+  for (const [instant, label, state] of [
+    ['2026-12-27T00:00:00', openingLabel, 'open'], ['2026-12-28T12:00:00', openingLabel, 'open'],
+    ['2026-12-30T23:59:59', openingLabel, 'open'], ['2026-12-31T00:00:00', '休業', 'closed'],
+    ['2026-12-31T23:59:59', '休業', 'closed'], ['2027-01-01T00:00:00', '営業情報確認中', 'unknown'],
+    ['2027-01-12T12:00:00', '営業情報確認中', 'unknown'],
+  ]) {
+    relocation.setNow(new Date(instant + '+09:00').toISOString());
     relocation.run('refreshHours()');
-    equal(relocatedCard.querySelector('.open-status').textContent, relocationLabel, 'relocation notice on card');
-    equal(relocatedMap.status.textContent, relocationLabel, 'relocation notice on pin');
-    equal(row('営業時間').hidden, true, 'hours hidden during relocation');
-    equal(row('定休日').hidden, true, 'regular holidays hidden during relocation');
-    equal(relocation.run('getRouletteCandidates().some(shop => shop.id === 55)'), false, 'excluded from roulette');
-    for (const timing of ['now', 'tomorrow-lunch', 'later']) {
-      relocation.run(`visitTiming = "${timing}"`);
-      equal(relocation.run('getDiagnosisCandidates().some(shop => shop.id === 55)'), timing === 'tomorrow-lunch' && instant.startsWith('2026-12-26'), `relocation date for ${timing} diagnosis`);
-    }
+    equal(relocatedStatus.textContent, label, instant + ' status on card');
+    equal(relocatedMap.status.textContent, state === 'unknown' ? '' : label, instant + ' status on pin');
+    equal(relocatedMap.status.hidden, state === 'unknown', instant + ' pin notice');
+    equal(row('営業時間').hidden, false, instant + ' hours row shown');
+    equal(row('営業時間').children[1].textContent, state === 'open' ? openingLabel : '確認中', instant + ' hours stay unconfirmed');
+    equal(relocation.run('Boolean(getShopClosure(55))'), state === 'closed', instant + ' closed only on December 31');
+    equal(relocation.run('isOpenNow(shopData[54])'), false, instant + ' never confirmed as open');
+    equal(relocation.run('getRouletteCandidates(new Date(), true).some(shop => shop.id === 55)'), false, instant + ' excluded from open-only roulette');
+    equal(relocation.run('getRouletteCandidates(new Date(), false).some(shop => shop.id === 55)'), state !== 'closed', instant + ' roulette without the open filter');
+    relocation.run('visitTiming = "now"');
+    equal(relocation.run('getDiagnosisCandidates().some(shop => shop.id === 55)'), state !== 'closed', instant + ' diagnosis candidate');
     relocation.get('filter-open').click();
-    equal(relocatedCard.hidden, true, 'open filter hides the relocating shop');
-    equal(relocatedMap.visible.has(relocatedMap.pin), false, 'open filter hides the relocated pin');
+    equal(relocatedCard.hidden, true, instant + ' open filter hides the shop');
+    equal(relocatedMap.visible.has(relocatedMap.pin), false, instant + ' open filter hides the pin');
     relocation.get('filter-open').click();
-    equal(relocatedCard.hidden, false, 'all shops filter restores the relocated shop');
-    equal(relocatedMap.visible.has(relocatedMap.pin), true, 'all shops filter restores the relocated pin');
+    equal(relocatedCard.hidden, false, instant + ' all shops filter restores the shop');
+    equal(relocatedMap.visible.has(relocatedMap.pin), true, instant + ' all shops filter restores the pin');
   }
-  relocation.setNow('2026-12-26T15:00:00Z');
+  // 移転準備の登録がなくなっても、今後の移転に使う表示の仕組みを検査し続ける。
+  relocation.run('shopClosures[55].push({ type: "relocation", label: "移転準備の検査", startDate: "2027-02-01", endDate: "2027-02-02" })');
+  relocation.setNow('2027-02-01T03:00:00.000Z');
   relocation.run('refreshHours()');
-  equal(relocation.run('getShopClosure(55)'), null, 'relocation preparation ends at midnight JST');
-  equal(relocatedCard.querySelector('.open-status').textContent, '移転オープン予定', 'announced date');
-  equal(relocation.run('isOpenNow(shopData[54])'), false, 'no assumed reopening time');
+  equal(relocatedStatus.textContent, '移転準備の検査', 'relocation type on card');
+  equal(relocatedMap.status.textContent, '移転準備の検査', 'relocation type on pin');
+  equal(row('営業時間').hidden, true, 'hours hidden during relocation');
+  equal(row('定休日').hidden, true, 'regular holidays hidden during relocation');
+  equal(relocation.run('getRouletteCandidates(new Date(), false).some(shop => shop.id === 55)'), false, 'relocating shop excluded from roulette');
+  for (const timing of ['now', 'tomorrow-lunch', 'later']) {
+    relocation.run('visitTiming = "' + timing + '"');
+    equal(relocation.run('getDiagnosisCandidates().some(shop => shop.id === 55)'), false, 'relocating shop excluded from ' + timing + ' diagnosis');
+  }
+  relocation.setNow('2027-02-02T15:00:00.000Z');
+  relocation.run('refreshHours()');
+  equal(relocation.run('getShopClosure(55)'), null, 'relocation ends at midnight JST');
+  equal(row('営業時間').hidden, false, 'hours return after relocation');
   equal(relocation.storage.get(visitedKey), '[55,92]', 'visit retained after relocation');
   console.log('PASS ' + checks + ' closure and relocation checks (Node VM + DOM/Leaflet stubs)');
 })().catch(error => { console.error(error); process.exitCode = 1; });
