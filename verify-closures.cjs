@@ -300,7 +300,7 @@ async function verifySearchFilters() {
   equal(app.storage.get(visitedKey), saved, 'storage value is unchanged');
   const relocation = await boot({ stored: '[55,92]', now: '2026-12-26T14:59:59.999Z', timers: true });
   const relocatedName = '長谷川商店';
-  const openingLabel = '営業予定（営業時間は確認中）';
+  const openingLabel = '営業日（営業時間は確認中）';
   const address = '福島県喜多方市字町田8257-5';
   const mapQuery = '37.6455887,139.8684592';
   const relocatedCard = relocation.shopCard(54);
