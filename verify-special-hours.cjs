@@ -702,16 +702,17 @@ async function verifyChainHoursAndProfiles() {
   }
   get('filter-open').click();
   for (const [instant, expected] of [
-    ['2026-12-26T23:59:59','移転準備中・12月27日移転オープン予定'],
-    ['2026-12-27T00:00:00','移転オープン予定'], ['2026-12-27T12:00:00','移転オープン予定'],
-    ['2026-12-27T23:59:59','移転オープン予定'], ['2026-12-28T00:00:00','営業情報確認中'],
+    ['2026-12-26T23:59:59','営業情報確認中'],
+    ['2026-12-27T00:00:00','営業予定（営業時間は確認中）'], ['2026-12-28T12:00:00','営業予定（営業時間は確認中）'],
+    ['2026-12-30T23:59:59','営業予定（営業時間は確認中）'], ['2026-12-31T00:00:00','休業'],
+    ['2026-12-31T23:59:59','休業'], ['2027-01-01T00:00:00','営業情報確認中'],
   ]) {
     setNow(instant + '+09:00');
     run('refreshHours()');
     equal(card(55).status.textContent, expected, instant + ' relocation label');
     equal(card(55).card.hidden, true, instant + ' no confirmed time');
     equal(visibleMarkers.has(markerFor(card(55).shop.name)), false, instant + ' excluded on map');
-    equal(card(55).profile.parentElement.hidden, !instant.includes('12-28'), instant + ' profile after notice');
+    equal(card(55).profile.parentElement.hidden, !instant.startsWith('2027'), instant + ' profile after notice');
   }
 
   function boundary(id, instant, expected) {
