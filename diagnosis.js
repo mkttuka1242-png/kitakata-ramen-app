@@ -225,13 +225,20 @@ diagnosisPanel.addEventListener("change", event => {
   if (field.name === "slot") laterVisitSlot = Object.hasOwn(diagnosisVisitSlots, field.value) ? field.value : "";
 });
 
+// 犬連れの希望条件は、毎年冬の間（12〜2月、日本時間）は出さない。3月1日に自動で戻る。
+function isDogConditionHidden(date = new Date()) {
+  return ["12", "01", "02"].includes(closureDateKey(date).slice(5, 7));
+}
+
 function showDiagnosisPurposeQuestion() {
   const purpose = diagnosisPurpose === "bannai" ? "classic" : diagnosisPurpose;
   renderDiagnosisStep(
     '<h2>どんなお店をお探しですか？</h2>' +
     '<details class="diagnosis-conditions"' + (diagnosisConditions.size ? ' open' : '') +
     '><summary>お店選びの希望条件（任意）</summary><p class="diagnosis-note">当てはまるものをお選びください。複数選べます。</p>' +
-    Object.entries(diagnosisConditionLabels).map(([value, label]) =>
+    Object.entries(diagnosisConditionLabels).filter(([value]) =>
+      value !== "dog" || !isDogConditionHidden()
+    ).map(([value, label]) =>
       '<label><input type="checkbox" data-diagnosis-condition="' + value + '"' +
       (diagnosisConditions.has(value) ? " checked" : "") + '><span>' + label + '</span></label>'
     ).join("") +
@@ -595,7 +602,7 @@ function appendDiagnosisConditionNotices() {
   if (diagnosisConditions.has("children")) {
     appendDiagnosisText("お子さま連れで利用できるかはわかりません。お出かけ前にお店へお尋ねください。");
   }
-  if (diagnosisConditions.has("dog")) {
+  if (diagnosisConditions.has("dog") && !isDogConditionHidden()) {
     appendDiagnosisText("犬と一緒に入れるかはわかりません。お出かけ前にお店へお尋ねください。");
   }
 }

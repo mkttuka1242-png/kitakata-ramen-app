@@ -221,20 +221,42 @@ async function verifyOpeningGuidance() {
 
   ui.timing('tomorrow');
   ui.timing('tomorrow-lunch');
-  ui.condition('dog', true);
+  ui.condition('children', true);
   ui.action('back-from-purpose');
   check(ui.html().includes('tomorrow-lunch'), 'back returns to tomorrow time');
   ui.action('timing');
   check(ui.html().includes('data-visit-timing="tomorrow"'), 'back from tomorrow returns to timing');
   ui.timing('later');
   ui.timing('undecided');
-  check(ui.html().includes('data-diagnosis-condition="dog" checked'), 'conditions survive back navigation');
+  check(ui.html().includes('data-diagnosis-condition="children" checked'), 'conditions survive back navigation');
   equal((ui.html().match(/data-diagnosis-action="purpose"/g) || []).length, 6, 'six purpose choices');
   check(!ui.html().includes('坂内食堂に行きたい'), 'top-level choices omit Bannai');
-  for (const label of ['お店選びの希望条件（任意）','複数選べます','行列や待ち時間が長いのは避けたい','子ども連れで利用したい','犬連れで利用したい','まだ行ったことのないお店に行きたい']) {
+  for (const label of ['お店選びの希望条件（任意）','複数選べます','行列や待ち時間が長いのは避けたい','子ども連れで利用したい','まだ行ったことのないお店に行きたい']) {
     check(ui.html().includes(label), 'purpose and conditions text: ' + label);
   }
-  ui.condition('dog', false);
+  check(!ui.html().includes('犬連れ'), 'dog condition hidden in winter');
+  ui.condition('children', false);
+
+  for (const [instant, shown] of [
+    ['2026-11-30T23:59:59', true], ['2026-12-01T00:00:00', false], ['2027-01-15T12:00:00', false],
+    ['2027-02-28T23:59:59', false], ['2027-03-01T00:00:00', true], ['2027-07-01T12:00:00', true],
+    ['2027-12-01T00:00:00', false], ['2028-02-29T23:59:59', false], ['2028-03-01T00:00:00', true],
+  ]) {
+    const season = await boot({ now: instant + '+09:00', profile: skipped });
+    const s = diagnosisUI(season);
+    s.start();
+    s.timing('undecided');
+    equal(s.html().includes('犬連れで利用したい'), shown, instant + ' dog condition choice');
+    for (const label of ['子ども連れで利用したい', '行列や待ち時間が長いのは避けたい']) {
+      check(s.html().includes(label), instant + ' keeps ' + label);
+    }
+    s.condition('dog', true);
+    s.action('back-from-purpose');
+    s.timing('undecided');
+    equal(s.html().includes('data-diagnosis-condition="dog" checked'), shown, instant + ' dog choice after back navigation');
+    s.purpose('auto');
+    equal(s.texts().some(text => text.includes('犬と一緒に入れるかはわかりません')), shown, instant + ' dog notice in result');
+  }
 
   const classicFlow = await boot({ now, profile: skipped });
   const c = diagnosisUI(classicFlow);
@@ -325,7 +347,7 @@ async function verifyOpeningGuidance() {
   check(quick.run('diagnosisShopStatus(lastDiagnosisShop,new Date(),true).status==="possible"'), 'quick prefers already-open stores that also match selected time');
   check(q.texts().some(text => text.includes('待ち時間や空席状況はわかりません')), 'queue uncertainty reported');
   check(q.texts().some(text => text.includes('お子さま連れで利用できるかはわかりません')), 'child conditions reported');
-  check(q.texts().some(text => text.includes('犬と一緒に入れるかはわかりません')), 'dog conditions reported');
+  check(!q.texts().some(text => text.includes('犬と一緒に')), 'dog notice hidden in winter');
   q.press('条件を変更する');
   q.timing('later');
   q.timing('undecided');
