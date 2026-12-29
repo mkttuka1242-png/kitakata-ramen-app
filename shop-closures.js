@@ -504,10 +504,14 @@ function registerNewYearCalendar() {
   // さくら亭
   plan(72, "12-31", planned);
   closed(72, "01-01");
-  // まつり亭
-  plan(74, "12-31", { ...partial, closesAt: "14:30" });
+  // まつり亭。14:30閉店は協会表、10:30開店は店舗への直接確認（12月29日）。
+  const matsuritei = {
+    hours: "10:30-14:30", checkedOn: "2026-12-29",
+    sourceName: "お店に直接確認（開店時刻）・喜多方観光物産協会（12月23日更新）",
+  };
+  plan(74, "12-31", matsuritei);
   closed(74, "01-01");
-  plan(74, "01-02", { ...partial, closesAt: "14:30" }, "01-06");
+  plan(74, "01-02", matsuritei, "01-06");
   // 天高盛
   const tenkomori = { hours: [{ range: "10:00-13:30", lastOrder: "13:00", approximate: true }] };
   plan(73, "12-26", tenkomori, "12-28");
