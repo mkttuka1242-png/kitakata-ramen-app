@@ -19,6 +19,7 @@ const shownDiagnosisShops = new Set();
 const korakuenShopIds = new Set([92, 93]);
 let rouletteTimer = null;
 let rouletteGeneration = 0;
+let updateRouletteStatus = null;
 
 function cancelRoulette() {
   rouletteGeneration++;
@@ -542,6 +543,7 @@ let lastDiagnosisComment = null;
 // null は質問中・ルーレット・非表示。結果画面では、表示中の営業情報だけを更新する。
 let diagnosisResultUpdates = null;
 window.addEventListener("kitakata:hours-updated", () => {
+  updateRouletteStatus?.();
   if (visitTiming === "now") diagnosisResultUpdates?.forEach(update => update());
 });
 window.addEventListener("kitakata:shop-search", () => {
@@ -680,7 +682,10 @@ function appendDiagnosisShopDetails(shop, date, closureDate) {
     renderDetails(now, now);
   });
   diagnosisPanel.append(name, details);
+  appendDiagnosisMapLink(shop);
+}
 
+function appendDiagnosisMapLink(shop) {
   const map = document.createElement("a");
   map.className = "diagnosis-result-action diagnosis-map-action";
   map.href = getShopMapUrl(shop);
@@ -690,6 +695,22 @@ function appendDiagnosisShopDetails(shop, date, closureDate) {
   map.setAttribute("aria-label", shop.name + "をGoogleマップで見る");
   map.addEventListener("click", () => trackUsage("map_click"));
   diagnosisPanel.append(map);
+}
+
+// 当選した店の今の営業状況と地図を添える。抽選の候補と確率は変えない。
+function appendRouletteShopInfo(shop, onlyOpen) {
+  const status = document.createElement("p");
+  status.className = "roulette-status";
+  updateRouletteStatus = () => {
+    const { label } = shopHoursStatus(shop, new Date());
+    status.textContent = "今の営業状況：" + (label === "営業時間不明" ? "営業情報確認中" : label);
+  };
+  updateRouletteStatus();
+  diagnosisPanel.append(status);
+  appendDiagnosisMapLink(shop);
+  if (!onlyOpen) {
+    appendDiagnosisText("今は営業していないお店も出ます。占いのような遊び心なので、その辺りはお察しください（笑）").className = "diagnosis-note";
+  }
 }
 
 function showDiagnosisResult(shop, { exhausted = false, comment = shop === lastDiagnosisShop ? lastDiagnosisComment : null } = {}) {
@@ -992,6 +1013,7 @@ function pickRecommendedRamenShop({ another = false } = {}) {
 
 function showRandomRamenResult() {
   diagnosisResultUpdates = null;
+  updateRouletteStatus = null;
   window.ramenDawnNote?.unmount();
   cancelRoulette();
   trackUsage('roulette_start');
@@ -1059,6 +1081,7 @@ function showRandomRamenResult() {
         note.textContent = "喜多方で、あえての幸楽苑！いつもの味を楽しむのも、今日の運しだい。";
         diagnosisPanel.append(note);
       }
+      appendRouletteShopInfo(shop, onlyOpen);
       result.style.fontSize = "1.6rem";
       result.style.fontWeight = "bold";
       result.style.textAlign = "center";

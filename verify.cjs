@@ -310,17 +310,27 @@ if (require.main === module) (async()=>{
  policy.run('visitTiming="now"; showDiagnosisResult(shopData[1]);');
  check(resultTexts(policy).includes('現在、営業時間内です。') && !resultTexts(policy).includes(laterResultText), 'dated guidance uses current hours');
  const korakuenNote='喜多方で、あえての幸楽苑！いつもの味を楽しむのも、今日の運しだい。';
+ const rouletteNote='今は営業していないお店も出ます。占いのような遊び心なので、その辺りはお察しください（笑）';
  for (const id of rouletteIds) {
    policy.run('Math.random=()=>'+drawFor(id));
    check(policy.run('pickRandomRamenShop().id')===id, 'roulette equal interval selects ID '+id);
    policy.get('start-roulette').click();
    check(!resultTexts(policy).includes(korakuenNote), 'roulette note waits for final result '+id);
+   check(!resultTexts(policy).some(t=>t.startsWith('今の営業状況：') || t===rouletteNote), 'roulette details wait for final result '+id);
    policy.runTimers();
    const texts=resultTexts(policy);
    check(texts.some(t=>t==='🎉 本日の運命のお店は… '+policy.run('shopData['+(id-1)+'].name')+'！'), 'roulette completes with selected ID '+id);
    check(texts.filter(t=>t===korakuenNote).length===([92,93].includes(id)?1:0), 'roulette note only for Korakuen '+id);
    check(!policy.get('start-roulette').disabled, 'roulette can run again '+id);
+   const status=policy.run('shopCards['+(id-1)+'].status.textContent');
+   check(texts.filter(t=>t==='今の営業状況：'+status).length===1, 'roulette shows the same status as the card '+id);
+   check(texts.filter(t=>t===rouletteNote).length===1, 'roulette playful note '+id);
+   const maps=policy.get('diagnosis-panel').children.filter(e=>e.textContent==='Googleマップで見る');
+   check(maps.length===1 && maps[0].href===policy.run('getShopMapUrl(shopData['+(id-1)+'])'), 'roulette map link '+id);
  }
+ policy.get('area-filter').value='塩川町'; policy.get('area-filter').fire('change');
+ check(policy.get('shops').children.filter(e=>!e.hidden).map(e=>e.dataset.shopId).join()==='79,80,81,82,83,84,85,93', 'Shiokawa filter includes Korakuen Aeon Town');
+ policy.get('area-filter').value='all'; policy.get('area-filter').fire('change');
  check(policy.get('shops').children.length===95 && policy.run('visited.length')===69 && policy.storage.get('kitakata-ramen-visited-v1')===saved69, '95 cards and saved 69 visits untouched');
  policy.get('shop-search').value='幸楽苑'; policy.get('shop-search').fire('input');
  check(policy.get('shops').children.filter(e=>!e.hidden).length===2, 'Korakuen remains searchable');

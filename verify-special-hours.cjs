@@ -794,9 +794,15 @@ async function verifyLastOrderPeriods() {
   get('start-roulette').click();
   at('2027-01-02T20:45:00');
   runTimers();
-  const result = get('diagnosis-panel').children.at(-1).textContent;
+  const texts = get('diagnosis-panel').children.map(element => element.textContent);
+  const result = texts.find(text => text.includes('本日の運命のお店')) ?? '';
   equal(result.includes('本日の運命のお店'), true, 'filtered roulette finishes');
   equal(result.includes('来夢'), false, 'redraw when L.O. passes during spin');
+  equal(texts.includes('今の営業状況：営業時間内'), true, 'filtered roulette shows an open shop');
+  equal(texts.some(text => text.includes('お察しください')), false, 'no closed-shop note with the open filter');
+  at('2027-01-03T03:30:00');
+  equal(get('diagnosis-panel').children.some(element => element.textContent === '今の営業状況：営業時間内'), false,
+    'roulette status follows the clock');
   equal(run('getRouletteCandidates().some(shop => shop.id === 19)'), false, 'filtered roulette after cutoff');
   equal(run('getDiagnosisCandidates().some(shop => shop.id === 19)'), true, 'filter does not restrict undated candidates');
   run(`shownDiagnosisShops.clear();

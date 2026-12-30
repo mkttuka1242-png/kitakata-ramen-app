@@ -123,7 +123,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 91, name: "味処こまち", area: "高郷町", color: "blue", hours: "11:00-13:30,17:00-21:00", closedDays: [1, 3] },
       { id: 92, name: "幸楽苑 喜多方店", area: "喜多方（市街地）", color: "blue",
         hoursWeekday: korakuenKitakataWeekday, hoursWeekend: korakuenKitakataWeekend },
-      { id: 93, name: "幸楽苑 イオンタウン店", area: "喜多方（塩川町）", color: "blue",
+      { id: 93, name: "幸楽苑 イオンタウン店", area: "塩川町", color: "blue",
         hoursWeekday: korakuenShiokawaWeekday, hoursWeekend: korakuenShiokawaWeekend },
       { id: 94, name: "はま寿司 喜多方店", area: "喜多方（豊川町）", color: "blue", closedDays: [],
         hours: [{ range: "10:00-24:00", lastEntry: "23:30", lastOrder: "23:45" }] },

@@ -779,6 +779,12 @@ html.share-dialog-open {
   overflow-wrap: anywhere;
 }
 
+.roulette-status {
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .diagnosis-progress {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
