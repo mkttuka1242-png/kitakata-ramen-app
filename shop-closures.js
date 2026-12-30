@@ -377,8 +377,8 @@ function registerNewYearCalendar() {
   plan(58, "01-04", planned, "01-05");
   closed(58, "01-06");
   plan(58, "01-07", planned, "01-11");
-  // ラーメンこうへい
-  plan(5, "12-31", { ...partial, closesAt: "14:00", note: soup });
+  // ラーメンこうへい。閉店時刻だけの変更告知のため、開店は通常どおり11:00とする。
+  plan(5, "12-31", { hours: "11:00-14:00", note: soup });
   closed(5, "01-01", "01-03");
   closed(5, "01-07", "01-08");
   // たまよし食堂

@@ -565,7 +565,8 @@ async function verifyAssociationCalendar() {
     [61,'2027-01-11T12:00','closed','定休日'], [85,'2027-01-18T12:00','possible'],
     [3, '2026-12-29T12:00','possible'], [3,'2026-12-30T00:00','closed'],
     [3, '2027-01-04T11:00','possible'], [4,'2027-01-11T12:00','unknown','営業予定'],
-    [5, '2026-12-31T13:59','unknown'], [5,'2026-12-31T14:00','closed'],
+    [5,'2026-12-31T10:59','closed'], [5,'2026-12-31T11:00','possible'],
+    [5,'2026-12-31T13:59','possible'], [5,'2026-12-31T14:00','closed'], [5,'2027-01-01T12:00','closed'],
     [6, '2027-01-03T12:00','unknown','営業時間不明'], [13,'2027-01-02T10:00','possible'],
     [28,'2026-12-29T15:00','closed'], [28,'2026-12-29T18:00','possible'],
     [28,'2026-12-29T20:30','closed'], [36,'2026-12-29T07:29','closed'],
@@ -662,9 +663,11 @@ async function verifyAssociationCalendar() {
   setNow(at('2026-12-31T12:00').getTime());
   run('refreshHours()');
   get('filter-open').click();
-  for (const id of [3,4,5,13,36]) {
+  for (const id of [3,4,13,36]) {
     equal(run('shopCards.find(c=>c.shop.id===' + id + ').card.hidden'),true,id+' not shown as open');
   }
+  equal(run('shopCards.find(c=>c.shop.id===5).card.hidden'),false,'5 shown as open at its usual opening time');
+  equal(run('shopCards.find(c=>c.shop.id===5).hours.textContent'),'11:00〜14:00（スープがなくなり次第終了）','5 hours without an unconfirmed note');
   equal(storage.get('kitakata-ramen-visited-v1'),stored,'visit records unchanged');
 }
 
