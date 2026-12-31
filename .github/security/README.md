@@ -26,6 +26,12 @@
 
 `app.js`、`index.html`、`map-view.js` のSHA-256は、現行版または再評価済み候補の一組と完全一致する必要があります。現行版に `index.html` のハッシュも記録し、現行版と候補版のファイルを混在させた状態を拒否します。両方の再評価期限は日本時間の2027年1月8日（当日を含む）です。
 
+#### 2026年12月31日　「営業時間内の店舗」の注意書き（PR #47 反映後）
+
+- [PR #47 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/78f6e8d) と公開候補 `00f89287273438b76a4ba3a82a03a8b611b8c530` の3ファイルの SHA-256 を LF 正規化後に再計算した。現行版は前回の候補 `960621f` の登録値と一致したため、この組を `sourceSha256` に移し、候補の組を `reviewedCandidate` に登録した。それより前の組は承認対象から外した。
+- 候補の `index.html` の変更は、固定の説明文、ボタンとの関連付け（`aria-describedby`）、サイト内 CSS・JS の読込版に限る。`map-view.js` は地図の下の固定文（`textContent`）だけが変わり、唯一の `bindPopup` に DOM 要素を渡す処理は同じ。`app.js`、地図ライブラリの読込先とバージョン、外部通信の許可先は変わらない。
+- GitHub Advisory Database と NVD の更新日時は登録値と一致した。再評価期限は両版とも日本時間の2027年1月26日（当日を含む）に据え置く。
+
 #### 2026年12月26日　営業時間・定休日の説明欄の折りたたみ（PR #36 反映後）
 
 - [PR #36 反映後の main](https://github.com/mkttuka1242-png/kitakata-ramen-app/commit/4a35896b6ad40549947be950e40bbfbe1ad32b5f) と公開候補 `960621ffed1285666bcad7d97bc4254f6b0cc4dc` の Git オブジェクトから3ファイルの SHA-256 を LF 正規化後に再計算した。現行版は年末年始候補 `310df2f` の登録値と一致したため、この組を `sourceSha256` に移し、候補のコミット SHA と審査済みの組を `reviewedCandidate` に登録した。PR #36 反映前の組は承認対象から外した。

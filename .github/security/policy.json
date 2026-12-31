@@ -93,7 +93,7 @@
       "githubUpdatedAt": "2026-04-21T18:31:51Z",
       "nvdLastModified": "2026-11-11T23:10:00.263",
       "assessment": {
-        "assessedOn": "2026-12-26",
+        "assessedOn": "2026-12-31",
         "reviewBy": "2027-01-26",
         "impact": "Site popup builds DOM nodes with textContent; coordinates are numeric and the map link uses a fixed HTTPS destination with encoded query data.",
         "response": "Keep DOM/text-only popup handling and re-evaluate the advisory, any fixed release and changes to public popup inputs before the deadline.",
@@ -101,15 +101,15 @@
         "popupFile": "map-view.js",
         "sourceSha256": {
           "map-view.js": "2a5095626e617c94b1f32e842c6b7cef74be0484cf1f5e143bd708c8ad7a5aaf",
-          "app.js": "c4db73b3cf30f22d71b29ce80edd13f1c2b380ab6416976073863615e49c6547",
-          "index.html": "0118a8e9999def0da8a9f9408b108d5ae9d2b7d96584684dd72cc725d152624b"
+          "app.js": "f5157152d9e401fff35d44fe49c6cde4d3cc7d08dbd253b92ca944e10fb96c40",
+          "index.html": "534eaf47b9f12541740ee36f135a27d74033ba60df93b83cb95f5464476a9816"
         },
         "reviewedCandidate": {
-          "commit": "960621ffed1285666bcad7d97bc4254f6b0cc4dc",
+          "commit": "00f89287273438b76a4ba3a82a03a8b611b8c530",
           "sourceSha256": {
-            "map-view.js": "2a5095626e617c94b1f32e842c6b7cef74be0484cf1f5e143bd708c8ad7a5aaf",
+            "map-view.js": "966142365460099c58a8ab474ee7e4bdf53a0463a20c05dda6808c359f1242ab",
             "app.js": "f5157152d9e401fff35d44fe49c6cde4d3cc7d08dbd253b92ca944e10fb96c40",
-            "index.html": "534eaf47b9f12541740ee36f135a27d74033ba60df93b83cb95f5464476a9816"
+            "index.html": "fa0c9b8a7650515c9687406cd9d89920c20f839c57b181b84994a8e234cb5333"
           }
         }
       }
