@@ -92,7 +92,7 @@
       else nextMarkers.forEach(marker => marker.addTo(layer));
       visibleMarkers = nextMarkers;
     }
-    message.textContent = `絞り込み条件に合う店舗のうち、位置確認済み ${visibleMarkers.length} 店を表示しています。未登録の店舗は表示されません。`;
+    message.textContent = `絞り込み条件に合う店舗のうち、位置確認済み ${visibleMarkers.length} 店を表示しています。位置を確認できていない店舗は表示されません。`;
   }
   function showMap(enabled) {
     panel.hidden = !enabled; list.hidden = enabled;
