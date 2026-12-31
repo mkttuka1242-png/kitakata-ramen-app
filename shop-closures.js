@@ -1,3 +1,6 @@
+// 開店時刻だけが告知された日は、通常の閉店時刻までを営業時間内とし、この一言を添える（2026-12-31決定）。
+const usualCloseNote = "閉店は通常の時刻。早じまいの可能性あり";
+
 const ippeiNewYearSource = {
   checkedOn: "2026-12-04",
   sourceUrl: "https://ippei-kitakata.com/news/年末年始のお知らせ-3/",
@@ -107,8 +110,8 @@ const hamaNewYear = {
 const shopSpecialOpenings = {
   2: {
     "2027-01-02": {
-      opensAt: "07:00",
-      note: "スープなくなり次第終了",
+      hours: "07:00-16:00",
+      note: "スープなくなり次第終了。" + usualCloseNote,
       ...ippeiNewYearSource,
     },
   },
@@ -437,8 +440,8 @@ function registerNewYearCalendar() {
   plan(28, "01-07", { hours: "10:00-15:00,18:00-20:30" }, "01-08");
   plan(28, "01-09", { hours: "07:00-15:00" }, "01-11");
   // 農家レストラン 塩川屋
-  plan(29, "12-30", { opensAt: "08:00", closeUnconfirmed: true, note: soup }, "01-03");
-  plan(29, "01-10", { opensAt: "08:00", closeUnconfirmed: true, note: soup }, "01-11");
+  plan(29, "12-30", { hours: "08:00-14:00", note: soup + "。" + usualCloseNote }, "01-03");
+  plan(29, "01-10", { hours: "08:00-14:00", note: soup + "。" + usualCloseNote }, "01-11");
   // 麺や玄
   closed(30, "01-01", "01-02");
   // 中華そば 橙
@@ -465,7 +468,7 @@ function registerNewYearCalendar() {
   closed(15, "01-08");
   plan(15, "01-09", { ...planned, note: "臨時休業の場合あり" }, "01-11");
   // ラーメンうめ八
-  plan(37, "12-31", { opensAt: "07:00", closeUnconfirmed: true, note: "早めに営業終了" });
+  plan(37, "12-31", { hours: "07:00-14:00", note: "早めに営業終了の案内あり。14:00は通常の閉店時刻" });
   closed(37, "01-01", "01-04");
   // きくすい
   plan(41, "12-30", planned);
@@ -473,8 +476,8 @@ function registerNewYearCalendar() {
   // とりそばにこみ和
   closed(52, "12-31", "01-03");
   // 香福。1月の開店時刻は協会表。12/27の現地確認済みの時間帯は維持。
-  plan(45, "01-02", { opensAt: "08:00", closeUnconfirmed: true, note: soup }, "01-03");
-  plan(45, "01-10", { opensAt: "08:00", closeUnconfirmed: true, note: soup }, "01-11");
+  plan(45, "01-02", { hours: "08:00-14:00", note: soup + "。" + usualCloseNote }, "01-03");
+  plan(45, "01-10", { hours: "08:00-14:00", note: soup + "。" + usualCloseNote }, "01-11");
   // ちよもと
   plan(50, "12-26", planned);
   closed(50, "12-27");
@@ -557,9 +560,9 @@ function registerNewYearCalendar() {
   // うえんで 喜多方店
   plan(36, "12-26", { opensAt: "07:30", closeUnconfirmed: true }, "12-30");
   closed(36, "12-31", "01-02");
-  plan(36, "01-03", { opensAt: "07:30", closeUnconfirmed: true });
-  plan(36, "01-04", { opensAt: "09:00", closeUnconfirmed: true });
-  plan(36, "01-06", { opensAt: "09:00", closeUnconfirmed: true }, "01-11");
+  plan(36, "01-03", { hours: "07:30-15:00", note: usualCloseNote });
+  plan(36, "01-04", { hours: "09:00-15:00", note: usualCloseNote });
+  plan(36, "01-06", { hours: "09:00-15:00", note: usualCloseNote }, "01-11");
   // ごはんやカフェ おぐみ屋
   closed(78, "12-30", "01-03");
   closed(78, "01-06", "01-07");

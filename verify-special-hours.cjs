@@ -570,8 +570,16 @@ async function verifyAssociationCalendar() {
     [6, '2027-01-03T12:00','unknown','営業時間不明'], [13,'2027-01-02T10:00','possible'],
     [28,'2026-12-29T15:00','closed'], [28,'2026-12-29T18:00','possible'],
     [28,'2026-12-29T20:30','closed'], [36,'2026-12-29T07:29','closed'],
-    [36,'2026-12-29T07:30','possible','開店予定'], [36,'2027-01-03T07:31','unknown','閉店時刻未確認'],
-    [36,'2027-01-09T08:59','closed'], [36,'2027-01-09T09:00','possible','開店予定'],
+    [36,'2026-12-29T07:30','possible','開店予定'], [36,'2026-12-29T07:31','unknown','閉店時刻未確認'],
+    [36,'2027-01-03T07:29','closed'], [36,'2027-01-03T07:30','possible','営業時間内'],
+    [36,'2027-01-03T14:59','possible'], [36,'2027-01-03T15:00','closed'],
+    [36,'2027-01-09T08:59','closed'], [36,'2027-01-09T09:00','possible','営業時間内'],
+    [36,'2027-01-09T14:59','possible'], [36,'2027-01-09T15:00','closed'],
+    [37,'2026-12-31T06:59','closed'], [37,'2026-12-31T07:00','possible','営業時間内'],
+    [37,'2026-12-31T13:59','possible'], [37,'2026-12-31T14:00','closed'], [37,'2027-01-01T12:00','closed'],
+    [29,'2026-12-31T07:59','closed'], [29,'2026-12-31T08:00','possible','営業時間内'],
+    [29,'2027-01-03T13:59','possible'], [29,'2027-01-03T14:00','closed'],
+    [29,'2027-01-11T08:00','possible'], [29,'2027-01-11T14:00','closed'],
     [36,'2027-01-12T12:00','closed','定休日'], [36,'2027-01-13T12:00','possible'],
     [65,'2026-12-30T09:00','possible'], [65,'2026-12-30T14:29','possible'],
     [65,'2026-12-30T14:30','last-order-ended'], [65,'2026-12-30T15:00','closed'],
@@ -595,10 +603,12 @@ async function verifyAssociationCalendar() {
   }
   for (const day of ['2027-01-02','2027-01-03','2027-01-10','2027-01-11']) {
     const entry = getShopSpecialOpening(45,day);
-    equal(entry.opensAt, '08:00', day + ' association opening');
-    equal(entry.hours, undefined, day + ' no assumed closing time');
+    equal(entry.hours, '08:00-14:00', day + ' association opening to usual closing');
+    equal(entry.note, 'スープがなくなり次第終了。閉店は通常の時刻。早じまいの可能性あり', day + ' closing time is a guide');
     equal(isOpenNow(shop(45),at(day+'T07:30')),false,day+' regular start suppressed');
-    equal(isOpenNow(shop(45),at(day+'T08:01')),false,day+' not assumed open');
+    equal(isOpenNow(shop(45),at(day+'T08:00')),true,day+' open from announced time');
+    equal(isOpenNow(shop(45),at(day+'T13:59')),true,day+' open until usual closing');
+    equal(isOpenNow(shop(45),at(day+'T14:00')),false,day+' closed at usual closing');
   }
   equal(formatSpecialOpeningHours(getShopSpecialOpening(65,'2026-12-30')).includes('ラーメン提供開始は要確認'), true, 'both sources visible');
   for (const id of [1,12,39,54,77,90]) {
@@ -897,11 +907,10 @@ async function verifyLastOrderPeriods() {
     ['2027-01-01T23:59:59.999', 'closed', '年末年始休業'],
     ['2027-01-02T00:00:00', 'closed', '営業時間外'],
     ['2027-01-02T06:59:59.999', 'closed', '営業時間外'],
-    ['2027-01-02T07:00:00', 'possible', '開店予定'],
-    ['2027-01-02T07:00:59.999', 'possible', '開店予定'],
-    ['2027-01-02T07:01:00', 'unknown', '閉店時刻未定'],
-    ['2027-01-02T12:00:00', 'unknown', '閉店時刻未定'],
-    ['2027-01-02T16:00:00', 'unknown', '閉店時刻未定'],
+    ['2027-01-02T07:00:00', 'possible', '営業時間内'],
+    ['2027-01-02T12:00:00', 'possible', '営業時間内'],
+    ['2027-01-02T15:59:59.999', 'possible', '営業時間内'],
+    ['2027-01-02T16:00:00', 'closed', '営業時間外'],
     ['2027-01-03T07:00:00', 'possible', '営業時間内'],
     ['2027-01-03T16:00:00', 'closed', '営業時間外'],
     ['2027-01-06T07:00:00', 'closed', '定休日'],
@@ -916,10 +925,16 @@ async function verifyLastOrderPeriods() {
   }
   setNow('2027-01-02T07:00:00+09:00');
   run('refreshHours()');
-  equal(run('card.hours.textContent'), '07:00から（スープなくなり次第終了）', 'listing shows announcement without invented closing time');
-  equal(run('diagnosisShopStatus(ippei,new Date(),false).label'), '営業時間：07:00から（スープなくなり次第終了）', 'date-only guidance');
+  equal(run('card.hours.textContent'), '07:00〜16:00（スープなくなり次第終了。閉店は通常の時刻。早じまいの可能性あり）', 'listing says the closing time is the usual one');
+  equal(run('diagnosisShopStatus(ippei,new Date(),false).label'), '営業時間：07:00〜16:00（スープなくなり次第終了。閉店は通常の時刻。早じまいの可能性あり）', 'date-only guidance');
   equal(run('diagnosisHoursDetails(ippei,new Date(),diagnosisShopStatus(ippei,new Date(),true))[1]'),
-    '07:00から（スープなくなり次第終了）','diagnosis shows actual reopening terms');
+    '07:00〜16:00（スープなくなり次第終了。閉店は通常の時刻。早じまいの可能性あり）','diagnosis shows actual reopening terms');
+  // 登録のなくなった「開店時刻だけ」の形も、判定の仕組みとして確認を続ける。
+  for (const [time, state, label] of [['06:59','closed','営業時間外'], ['07:00','possible','開店予定'], ['07:01','unknown','閉店時刻未定']]) {
+    const result = run(`specialOpeningStatus({opensAt:"07:00"}, japanScheduleClock(new Date("2027-01-02T${time}:00+09:00")), true)`);
+    equal(result.status + result.label, state + label, time + ' opening time only');
+  }
+  equal(run('formatSpecialOpeningHours({opensAt:"07:00", note:"例"})'), '07:00から（例）', 'opening time only text');
   equal(run('getShopSpecialOpening(2,"2027-01-02").sourceUrl'), source, 'opening source');
   equal(run('getShopSpecialOpening(2,"2027-01-02").checkedOn'), '2026-12-04', 'opening checked date');
   equal(run('shopClosureOn(2,"2027-01-01").sourceUrl'), source, 'closure source');
@@ -981,8 +996,8 @@ async function verifyLastOrderPeriods() {
   equal(run('card.scheduleNotice.parentElement.hidden'), false, 'Ippei card shows upcoming schedule');
   equal(run('card.scheduleNotice.parentElement.children[0].textContent'), '特別営業・休業のお知らせ', 'notice heading');
   equal(run('noticeText(card.scheduleNotice).includes("2026年12月30日〜2027年1月1日")'), true, 'cross-year closure shows both years');
-  equal(run('noticeText(card.scheduleNotice).includes("07:00から営業")'), true, 'opening time retained');
-  equal(run('noticeText(card.scheduleNotice).includes("スープなくなり次第終了")'), true, 'unknown closing time is not filled in');
+  equal(run('noticeText(card.scheduleNotice).includes("07:00〜16:00（スープなくなり次第終了。閉店は通常の時刻。早じまいの可能性あり）")'), true, 'notice says the closing time is the usual one');
+  equal(run('shopNoticeOutcome({opensAt:"07:00"})'), '07:00から営業', 'opening time only notice');
   equal(run('noticeText(card.scheduleNotice).includes("特別営業・休業情報の確認日：2026年12月4日")'), true, 'verification date is scoped to schedule');
   equal(run('card.scheduleNotice.querySelector(".shop-notice-source").children[0].href'), source, 'Ippei official source link');
   equal(run('Boolean(card.laterNotices)'), false, 'two entries need no foldout');
@@ -1016,7 +1031,13 @@ async function verifyLastOrderPeriods() {
   setNow('2027-01-02T00:00:00+09:00');
   run('refreshHours()');
   equal(run('noticeText(card.scheduleNotice).includes("2026年12月30日〜2027年1月1日")'), false, 'ended closure disappears at JST midnight');
-  equal(run('noticeText(card.scheduleNotice).includes("スープなくなり次第終了")'), true, 'undated closing remains visible on the reopening day');
+  setNow('2027-01-02T15:59:59.999+09:00');
+  run('refreshHours()');
+  equal(run('noticeText(card.scheduleNotice).includes("07:00〜16:00（スープなくなり次第終了。閉店は通常の時刻。早じまいの可能性あり）")'), true, 'reopening notice remains until usual closing');
+  setNow('2027-01-02T16:00:00+09:00');
+  run('refreshHours()');
+  equal(run('card.scheduleNotice.parentElement.hidden'), true, 'reopening notice ends at usual closing');
+  equal(run('new Date(specialOpeningEndsAt("2027-01-02",{opensAt:"07:00"},2)).toISOString()'), '2027-01-03T00:00:00.000Z', 'opening time only notice remains all day');
   setNow('2027-01-03T00:00:00+09:00');
   run('refreshHours()');
   equal(run('card.scheduleNotice.parentElement.hidden'), true, 'Ippei block hides after last entry');
