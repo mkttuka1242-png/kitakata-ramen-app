@@ -465,7 +465,7 @@ function registerNewYearCalendar() {
   closed(15, "01-08");
   plan(15, "01-09", { ...planned, note: "臨時休業の場合あり" }, "01-11");
   // ラーメンうめ八
-  plan(37, "12-31", { ...partial, note: "早めに営業終了" });
+  plan(37, "12-31", { opensAt: "07:00", closeUnconfirmed: true, note: "早めに営業終了" });
   closed(37, "01-01", "01-04");
   // きくすい
   plan(41, "12-30", planned);
