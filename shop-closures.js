@@ -345,8 +345,8 @@ const newYearDatedShops = new Set([
 ]);
 
 function registerNewYearCalendar() {
-  // 12月26日〜1月11日のみ。日付を日本の暦日として扱い、端末の時差に依存しない。
-  const days = Array.from({ length: 17 }, (_, i) =>
+  // 12月26日〜1月11日と、協会表の備考にある1月12日・13日。日付を日本の暦日として扱い、端末の時差に依存しない。
+  const days = Array.from({ length: 19 }, (_, i) =>
     new Date(Date.UTC(2026, 11, 26 + i)).toISOString().slice(0, 10));
   const pending = { hoursUnconfirmed: true, scheduleUnconfirmed: true, label: "営業未定" };
   const planned = { useRegularHours: true };
@@ -453,6 +453,9 @@ function registerNewYearCalendar() {
   // 農家レストラン 塩川屋
   plan(29, "12-30", { hours: "08:00-14:00", note: soup + "。" + usualCloseNote }, "01-03");
   plan(29, "01-10", { hours: "08:00-14:00", note: soup + "。" + usualCloseNote }, "01-11");
+  // 備考「1/12は10時開店、1/13は休業」。
+  plan(29, "01-12", { hours: "10:00-14:00", note: soup + "。" + usualCloseNote });
+  closed(29, "01-13");
   // 麺や玄
   closed(30, "01-01", "01-02");
   // 中華そば 橙
@@ -606,11 +609,21 @@ function registerNewYearCalendar() {
   closed(7, "01-01", "01-01", fukushimaya);
   plan(7, "01-02", { ...planned, ...fukushimaya });
 
-  // 年末年始の予定を確認できていない13店。推測で営業中と案内せず、確認できた店から個別の予定に置き換える。
+  // せせらぎ食堂・喜多屋。1月1日に現地で確認。
+  const onSite = { checkedOn: "2027-01-01", sourceName: "現地確認（1月1日）", sourceUrl: undefined };
+  plan(49, "12-26", unverifiedSchedule, "12-31");
+  closed(49, "01-01", "01-02", onSite);
+  plan(49, "01-03", unverifiedSchedule, "01-11");
+  // 喜多屋は「4日から営業」で時間の案内はないため、普段の営業時間とする。6日は通常の定休日（水曜）。
+  plan(42, "12-26", unverifiedSchedule, "12-31");
+  closed(42, "01-01", "01-03", onSite);
+  const kitaya = { ...planned, ...onSite, note: "スープなくなり次第終了" };
+  plan(42, "01-04", kitaya, "01-05");
+  plan(42, "01-07", kitaya, "01-11");
+
+  // 年末年始の予定を確認できていない11店。推測で営業中と案内せず、確認できた店から個別の予定に置き換える。
   for (const id of [
-    42, // 喜多屋
     47, // 台湾料理 広源
-    49, // せせらぎ食堂
     57, // RAMEN SHOKUDO! ばぶるす
     68, // そば処 うちうみ
     76, // 大森食堂
@@ -641,7 +654,7 @@ function hasNewYearGuide(id) {
 }
 function newYearGuide(id, day) {
   if (day < "2026-12-24" || day > "2027-01-11") return "";
-  if (id === 49) return "年末年始の予定は未確認です。";
+  if (id === 49) return "1/1・1/2は休み（現地確認）。1/3以降は未確認です。";
   const notes = [];
   if (id === 21) notes.push("年末年始も通常営業（通常定休日を除く）。12/30〜1/11は限定メニュー。");
   if (day <= "2027-01-03" && openFirstThreeDays.has(id)) {
