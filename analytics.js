@@ -36,8 +36,8 @@
       allow_google_signals: false, allow_ad_personalization_signals: false,
       campaign_id: '', campaign_source: '', campaign_medium: '', campaign_name: '', campaign_term: '', campaign_content: '',
     });
-    // configの自動PVは止め、固定URLのPVを初期化ごとに1回だけキューへ入れる。
-    gtag('event', 'page_view', { ...page, send_to: id });
+    // ページ閲覧はGoogleタグが自動で1回送る（実際のURLと参照元を含む）。ここでも送ると二重になる。
+    // アナリティクス側の設定が優先され、上のsend_page_view・参照元などの指定は効いていない（2027-01-01確認。README参照）。
     const script = document.createElement('script');
     script.async = true;
     script.referrerPolicy = 'no-referrer';
