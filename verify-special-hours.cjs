@@ -625,8 +625,8 @@ async function verifyAssociationCalendar() {
     }
   }
   for (const id of [8,61,62]) equal(shopClosureOn(id,'2027-01-11'),null,'no duplicate Monday closure ' + id);
-  // 予定を確認できていない14店は、12/26〜1/11の全日で営業中・候補に出さず、前後の日は従来どおり。
-  for (const id of [34,42,47,49,57,68,76,81,84,86,87,88,89,95]) {
+  // 予定を確認できていない13店は、12/26〜1/11の全日で営業中・候補に出さず、前後の日は従来どおり。
+  for (const id of [42,47,49,57,68,76,81,84,86,87,88,89,95]) {
     const s = shop(id);
     for (let i = 0; i < 17; i++) {
       const day = new Date(Date.UTC(2026,11,26+i)).toISOString().slice(0,10);
@@ -663,6 +663,23 @@ async function verifyAssociationCalendar() {
   }
   for (const entry of [shopClosureOn(7,'2027-01-01'), getShopSpecialOpening(7,'2027-01-02')]) {
     equal(entry.checkedOn + entry.sourceName + entry.sourceUrl,'2027-01-01福島屋 公式X（12月31日投稿）undefined','Fukushimaya own source');
+  }
+  // あづまさ：不定休。通年11:00〜16:00で、1/1から普段の表示。休みかどうかまでは診断で判定しない。
+  const azumasa = run('shopCards.find(c => c.shop.id === 34)');
+  equal(azumasa.shop.name,'蔵屋敷 あづまさ','Azumasa name');
+  for (const day of ['2027-01-01','2027-01-11','2027-01-12','2027-02-28','2027-03-01','2027-07-04','2027-11-30']) {
+    for (const [time, open] of [['10:59',false],['11:00',true],['15:59',true],['16:00',false],['16:30',false]]) {
+      const date = at(day + 'T' + time), context = day + time + ' Azumasa';
+      setNow(date.getTime());
+      run('refreshHours()');
+      equal(azumasa.status.textContent,open ? '営業時間内' : '営業時間外',context + ' status');
+      equal(azumasa.hours.textContent,'11:00～16:00（予約が入った日などは営業時間が変わることがあります）',context + ' hours');
+      equal(azumasa.regularClosure.textContent,'不定休',context + ' closure');
+      equal(isOpenNow(azumasa.shop,date),open,context + ' open filter');
+      equal(getRouletteCandidates(date,true).includes(azumasa.shop),open,context + ' open roulette');
+      equal(getDiagnosisCandidates(date).includes(azumasa.shop),true,context + ' diagnosis');
+      if (open) equal(run('diagnosisShopStatus')(azumasa.shop,date,true).status,'unknown',context + ' closure unknown');
+    }
   }
   // 食堂なまえ：協会表の期間が終わっても、営業を確認できるまで営業中・候補に出さない。
   const namae = run('shopCards.find(c => c.shop.id === 23)');
