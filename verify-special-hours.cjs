@@ -625,8 +625,8 @@ async function verifyAssociationCalendar() {
     }
   }
   for (const id of [8,61,62]) equal(shopClosureOn(id,'2027-01-11'),null,'no duplicate Monday closure ' + id);
-  // 予定を確認できていない15店は、12/26〜1/11の全日で営業中・候補に出さず、前後の日は従来どおり。
-  for (const id of [7,34,42,47,49,57,68,76,81,84,86,87,88,89,95]) {
+  // 予定を確認できていない14店は、12/26〜1/11の全日で営業中・候補に出さず、前後の日は従来どおり。
+  for (const id of [34,42,47,49,57,68,76,81,84,86,87,88,89,95]) {
     const s = shop(id);
     for (let i = 0; i < 17; i++) {
       const day = new Date(Date.UTC(2026,11,26+i)).toISOString().slice(0,10);
@@ -647,6 +647,39 @@ async function verifyAssociationCalendar() {
       equal(getRouletteCandidates(at(day+'T12:00'),false).includes(s), true, s.name + day + ' candidate');
     }
   }
+  // 福島屋：元日は休業、1/2から普段の営業時間と定休日（水曜）。
+  for (const [instant, state, label] of [
+    ['2026-12-31T12:00','unknown','営業情報確認中'],
+    ['2027-01-01T00:00','closed','元日休業'], ['2027-01-01T12:00','closed','元日休業'], ['2027-01-01T23:59','closed','元日休業'],
+    ['2027-01-02T00:00','closed'], ['2027-01-02T10:59','closed'], ['2027-01-02T11:00','possible'], ['2027-01-02T14:29','possible'], ['2027-01-02T14:30','closed'],
+    ['2027-01-03T12:00','possible'], ['2027-01-05T12:00','possible'], ['2027-01-06T12:00','closed','定休日'],
+    ['2027-01-07T12:00','possible'], ['2027-01-11T12:00','possible'], ['2027-01-12T12:00','possible'], ['2027-01-13T12:00','closed','定休日'],
+  ]) {
+    const s = shop(7), date = at(instant), info = shopHoursStatus(s,date);
+    equal(info.status,state,instant + ' Fukushimaya');
+    if (label) equal(info.label,label,instant + ' Fukushimaya label');
+    equal(isOpenNow(s,date),state === 'possible',instant + ' Fukushimaya open filter');
+    equal(getRouletteCandidates(date,true).includes(s),state === 'possible',instant + ' Fukushimaya open roulette');
+  }
+  for (const entry of [shopClosureOn(7,'2027-01-01'), getShopSpecialOpening(7,'2027-01-02')]) {
+    equal(entry.checkedOn + entry.sourceName + entry.sourceUrl,'2027-01-01福島屋 公式X（12月31日投稿）undefined','Fukushimaya own source');
+  }
+  // 食堂なまえ：協会表の期間が終わっても、営業を確認できるまで営業中・候補に出さない。
+  const namae = run('shopCards.find(c => c.shop.id === 23)');
+  for (const [day, label] of [['2027-01-01','営業未定'],['2027-01-11','営業未定'],['2027-01-12','営業情報確認中'],['2027-02-01','営業情報確認中'],['2028-01-12','営業情報確認中']]) {
+    for (const time of ['00:00','10:00','12:00','23:59']) {
+      const date = at(day + 'T' + time), info = shopHoursStatus(namae.shop,date), context = day + time + ' Namae';
+      equal(info.status,'unknown',context); equal(info.label,label,context + ' label');
+      equal(isOpenNow(namae.shop,date),false,context + ' not open');
+      equal(getRouletteCandidates(date,false).includes(namae.shop),false,context + ' no roulette');
+      equal(getDiagnosisCandidates(date).includes(namae.shop),false,context + ' no diagnosis');
+    }
+  }
+  equal(getShopSpecialOpening(23,'2026-12-25'),null,'Namae ordinary before the calendar');
+  setNow(at('2027-01-12T12:00').getTime());
+  run('refreshHours()');
+  equal(namae.hours.textContent,'営業情報確認中','Namae hides the regular hours');
+  equal(namae.scheduleNotice.parentElement.hidden,true,'Namae has no expired notice');
   equal(getShopSpecialOpening(85,'2027-01-04').hours,'11:00-14:00','official Monday opening');
   equal(getShopSpecialOpening(6,'2027-01-04'), null, 'Maruya ordinary display');
   for (const day of ['2027-01-12','2027-01-13','2027-01-19','2027-01-20']) {
