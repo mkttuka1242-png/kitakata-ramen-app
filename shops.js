@@ -46,7 +46,7 @@ const kofukuHoursNote = "スープがなくなり次第終了";
       { id: 31, name: "中華そば 橙", area: "喜多方（市街地）", color: "red", hoursWeekday: "11:00-14:00", hoursWeekend: "08:00-09:30,11:00-14:00", closedDays: [3] },
       { id: 32, name: "会津田舎家", area: "喜多方（市街地）", color: "blue", hours: "11:00-14:00,17:00-22:00", closedDays: [], closedDaysNote: noWeeklyClosureNote },
       { id: 33, name: "葵飯店", area: "喜多方（市街地）", color: "blue", hours: "09:00-15:00", closedDays: [3] },
-      { id: 34, name: "蔵座敷 あづまさ", area: "喜多方（市街地）", color: "blue", hours: "11:00-17:00", winterHours: "11:00-16:00" },
+      { id: 34, name: "蔵屋敷 あづまさ", area: "喜多方（市街地）", color: "blue", hours: "11:00-16:00", hoursNote: "予約が入った日などは営業時間が変わることがあります", closedDaysNote: "不定休", hoursSource: { checkedOn: "2027-01-01", sourceName: "お店に直接確認" } },
       { id: 35, name: "食堂いとう", area: "喜多方（市街地）", color: "blue", hours: "10:30-15:00" },
       { id: 36, name: "うえんで 喜多方店", area: "喜多方（市街地）", color: "blue", hoursWeekday: "09:00-15:00", hoursWeekend: "07:30-15:00", closedDays: [2] },
       { id: 37, name: "ラーメンうめ八", area: "喜多方（市街地）", color: "blue", hours: "07:00-14:00", closedDays: [1], closedAfterHoliday: true },
