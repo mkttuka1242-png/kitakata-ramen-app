@@ -158,8 +158,19 @@ const shopSpecialOpenings = {
   },
 };
 
+// 予定を確認できていない店。協会表に日別の予定がないため、協会を出典として表示しない。
+const unverifiedSchedule = {
+  hoursUnconfirmed: true, scheduleUnconfirmed: true, label: "営業情報確認中",
+  checkedOn: undefined, sourceName: undefined, sourceUrl: undefined,
+};
+// 指定日以降、営業を確認できるまで「営業情報確認中」とする店。確認できたら行を消す。
+const unverifiedFrom = {
+  23: "2027-01-12", // 食堂なまえ
+};
+
 function getShopSpecialOpening(shopId, day) {
-  return shopSpecialOpenings[shopId]?.[day] ?? null;
+  return shopSpecialOpenings[shopId]?.[day] ??
+    (unverifiedFrom[shopId] <= day ? unverifiedSchedule : null);
 }
 
 // 営業状況が確認できるまでは通常営業データを保持したまま、案内の候補から外す。
@@ -589,14 +600,14 @@ function registerNewYearCalendar() {
   closed(90, "12-31", "01-03");
   plan(90, "01-04", { ...partial, reservationRequired: true, note: "夜は要事前予約" }, "01-11");
 
-  // 年末年始の予定を確認できていない15店。推測で営業中と案内せず、確認できた店から個別の予定に置き換える。
-  const unverified = {
-    hoursUnconfirmed: true, scheduleUnconfirmed: true, label: "営業情報確認中",
-    // 協会表に日別の予定がないため、協会を出典として表示しない。
-    checkedOn: undefined, sourceName: undefined, sourceUrl: undefined,
-  };
+  // 福島屋。1/2から営業との告知で時間の案内はないため、普段の営業時間と定休日（水曜）に戻す。
+  const fukushimaya = { checkedOn: "2027-01-01", sourceName: "福島屋 公式X（12月31日投稿）", sourceUrl: undefined };
+  plan(7, "12-26", unverifiedSchedule, "12-31");
+  closed(7, "01-01", "01-01", fukushimaya);
+  plan(7, "01-02", { ...planned, ...fukushimaya });
+
+  // 年末年始の予定を確認できていない14店。推測で営業中と案内せず、確認できた店から個別の予定に置き換える。
   for (const id of [
-    7, // 福島屋
     34, // 蔵座敷 あづまさ
     42, // 喜多屋
     47, // 台湾料理 広源
@@ -611,7 +622,7 @@ function registerNewYearCalendar() {
     88, // 山都そば処 萬長
     89, // 食堂たんぽぽ
     95, // カラオケレストラン グー喜多方店
-  ]) plan(id, "12-26", unverified, "01-11");
+  ]) plan(id, "12-26", unverifiedSchedule, "01-11");
 
   // 中華 栄豊。3月頃までとの案内で、開始日と再開日は指定されていない。
   shopClosures[39] = [{
