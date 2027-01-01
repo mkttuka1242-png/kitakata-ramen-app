@@ -338,14 +338,15 @@ async function verifyDecemberUpdates() {
     for (const card of [kitaya, miyoshi]) {
       const {id, name} = card.shop;
       const context = name + ' ' + instant;
-      // 喜多屋も、年末年始の予定を確認できるまでは営業中・定休日と判定しない。
-      const unverified = card === kitaya && instant >= '2026-12-26' && instant < '2027-01-12';
+      // 喜多屋は、12/31までは予定を確認できておらず、1/1〜1/3は現地確認による休業。
+      const unverified = card === kitaya && instant >= '2026-12-26' && instant < '2027-01-01';
+      const newYearClosed = card === kitaya && instant >= '2027-01-01' && instant < '2027-01-04';
       const known = card === kitaya && !unverified;
-      const isClosed = known && closed;
+      const isClosed = known && (closed || newYearClosed);
       const open = known && !isClosed && instant.includes('T12:');
       const state = !known ? 'unknown' : open ? 'possible' : 'closed';
-      equal(card.status.textContent, !known ? '営業情報確認中' : isClosed ? '定休日' : open ? '営業時間内' : '営業時間外', context);
-      equal(card.hours.textContent, known ? '11:00～14:30（スープなくなり次第終了）' : unverified ? '営業情報確認中' : '確認中', context + ' profile hours');
+      equal(card.status.textContent, !known ? '営業情報確認中' : newYearClosed ? '三が日休業' : isClosed ? '定休日' : open ? '営業時間内' : '営業時間外', context);
+      equal(card.hours.textContent.replace('〜','～'), known ? '11:00～14:30（スープなくなり次第終了）' : unverified ? '営業情報確認中' : '確認中', context + ' profile hours');
       equal(card.card.hidden, !open, context + ' filtered card');
       equal(visibleMarkers.has(markerFor(name)), open, context + ' filtered map');
       equal(run('getRouletteCandidates().some(s => s.id === ' + id + ')'), open, context + ' filtered roulette');
@@ -625,8 +626,8 @@ async function verifyAssociationCalendar() {
     }
   }
   for (const id of [8,61,62]) equal(shopClosureOn(id,'2027-01-11'),null,'no duplicate Monday closure ' + id);
-  // 予定を確認できていない13店は、12/26〜1/11の全日で営業中・候補に出さず、前後の日は従来どおり。
-  for (const id of [42,47,49,57,68,76,81,84,86,87,88,89,95]) {
+  // 予定を確認できていない11店は、12/26〜1/11の全日で営業中・候補に出さず、前後の日は従来どおり。
+  for (const id of [47,57,68,76,81,84,86,87,88,89,95]) {
     const s = shop(id);
     for (let i = 0; i < 17; i++) {
       const day = new Date(Date.UTC(2026,11,26+i)).toISOString().slice(0,10);
@@ -664,6 +665,32 @@ async function verifyAssociationCalendar() {
   for (const entry of [shopClosureOn(7,'2027-01-01'), getShopSpecialOpening(7,'2027-01-02')]) {
     equal(entry.checkedOn + entry.sourceName + entry.sourceUrl,'2027-01-01福島屋 公式X（12月31日投稿）undefined','Fukushimaya own source');
   }
+  // 現地確認の2店と、協会表の備考にある塩川屋の1/12・1/13。境界の前後と候補を確かめる。
+  for (const [id, instant, state, label] of [
+    [49,'2026-12-31T12:00','unknown','営業情報確認中'], [49,'2027-01-01T00:00','closed','休業'], [49,'2027-01-01T12:00','closed','休業'],
+    [49,'2027-01-02T12:00','closed','休業'], [49,'2027-01-02T23:59','closed','休業'], [49,'2027-01-03T00:00','unknown','営業情報確認中'],
+    [49,'2027-01-03T12:00','unknown','営業情報確認中'], [49,'2027-01-11T23:59','unknown','営業情報確認中'], [49,'2027-01-12T12:00','possible','営業時間内'],
+    [42,'2026-12-31T23:59','unknown','営業情報確認中'], [42,'2027-01-01T12:00','closed','三が日休業'], [42,'2027-01-03T23:59','closed','三が日休業'],
+    [42,'2027-01-04T10:59','closed'], [42,'2027-01-04T11:00','possible','営業時間内'], [42,'2027-01-04T14:29','possible'], [42,'2027-01-04T14:30','closed'],
+    [42,'2027-01-05T12:00','possible'], [42,'2027-01-06T12:00','closed','定休日'], [42,'2027-01-07T12:00','possible'], [42,'2027-01-10T12:00','possible'],
+    [42,'2027-01-11T12:00','possible'], [42,'2027-01-12T12:00','possible'], [42,'2027-01-13T12:00','closed','定休日'],
+    [29,'2027-01-12T09:59','closed'], [29,'2027-01-12T10:00','possible','営業時間内'], [29,'2027-01-12T13:59','possible'], [29,'2027-01-12T14:00','closed'],
+    [29,'2027-01-13T12:00','closed','休業'], [29,'2027-01-14T10:59','closed'], [29,'2027-01-14T11:00','possible','営業時間内'],
+  ]) {
+    const s = shop(id), date = at(instant), info = shopHoursStatus(s,date), context = s.name + instant;
+    equal(info.status,state,context); if (label) equal(info.label,label,context + ' label');
+    equal(isOpenNow(s,date),state === 'possible',context + ' open filter');
+    equal(getRouletteCandidates(date,true).includes(s),state === 'possible',context + ' open roulette');
+    if (state !== 'possible' && label && label !== '営業時間内') {
+      equal(getRouletteCandidates(date,false).includes(s),label === '定休日' && instant > '2026',context + ' roulette');
+    }
+  }
+  for (const entry of [shopClosureOn(49,'2027-01-02'),shopClosureOn(42,'2027-01-03'),getShopSpecialOpening(42,'2027-01-04'),getShopSpecialOpening(42,'2027-01-11')]) {
+    equal(entry.checkedOn + entry.sourceName + entry.sourceUrl,'2027-01-01現地確認（1月1日）undefined','on-site source');
+  }
+  equal(formatSpecialOpeningHours(getShopSpecialOpening(42,'2027-01-04')).includes('スープなくなり次第終了'),true,'Kitaya soup note');
+  equal(getShopSpecialOpening(29,'2027-01-12').note,'スープがなくなり次第終了。閉店は通常の時刻。早じまいの可能性あり','Shiokawaya closing time is a guide');
+  equal(run('newYearGuide(49,"2027-01-02")'),'1/1・1/2は休み（現地確認）。1/3以降は未確認です。','Seseragi guide');
   // あづまさ：不定休。通年11:00〜16:00で、1/1から普段の表示。休みかどうかまでは診断で判定しない。
   const azumasa = run('shopCards.find(c => c.shop.id === 34)');
   equal(azumasa.shop.name,'蔵屋敷 あづまさ','Azumasa name');
